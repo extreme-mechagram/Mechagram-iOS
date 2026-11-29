@@ -620,55 +620,59 @@ private var shadowImage: UIImage? = {
 
 /// Mechagram: a frosted glass sphere with a specular highlight, drawn once and shared by every gift icon.
 private var giftBubbleImage: UIImage? = {
-    return generateImage(CGSize(width: 104.0, height: 104.0), rotatedContext: { size, context in
+    // Milky soap bubble: almost clear in the middle, glowing white towards the
+    // edge, with a soft halo outside — no hard rim and no dark shadow.
+    return generateImage(CGSize(width: 120.0, height: 120.0), rotatedContext: { size, context in
         context.clear(CGRect(origin: .zero, size: size))
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
-        let radius = size.width / 2.0 - 2.0
+        let radius: CGFloat = 50.0
 
-        // Soft drop shadow under the sphere.
+        // Soft halo just outside the skin.
         do {
-            var locations: [CGFloat] = [0.8, 1.0]
-            let colors: [CGColor] = [UIColor(white: 0.0, alpha: 0.18).cgColor, UIColor(white: 0.0, alpha: 0.0).cgColor]
+            var locations: [CGFloat] = [0.0, 0.5, 1.0]
+            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.0).cgColor, UIColor(white: 1.0, alpha: 0.22).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
             let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-            context.drawRadialGradient(gradient, startCenter: CGPoint(x: center.x, y: center.y + 2.0), startRadius: 0.0, endCenter: CGPoint(x: center.x, y: center.y + 2.0), endRadius: radius + 2.0, options: [])
+            context.drawRadialGradient(gradient, startCenter: center, startRadius: radius * 0.86, endCenter: center, endRadius: radius * 1.18, options: [])
         }
 
-        // Frosted body: clear in the middle, milky towards the edge.
         context.saveGState()
         context.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2.0, height: radius * 2.0))
         context.clip()
+        // Milky body.
         do {
-            var locations: [CGFloat] = [0.0, 0.7, 1.0]
-            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.14).cgColor, UIColor(rgb: 0xe8eef5, alpha: 0.3).cgColor, UIColor(white: 1.0, alpha: 0.62).cgColor]
+            var locations: [CGFloat] = [0.0, 0.5, 0.78, 0.95, 1.0]
+            let colors: [CGColor] = [
+                UIColor(white: 1.0, alpha: 0.08).cgColor,
+                UIColor(white: 1.0, alpha: 0.12).cgColor,
+                UIColor(white: 1.0, alpha: 0.32).cgColor,
+                UIColor(white: 1.0, alpha: 0.72).cgColor,
+                UIColor(white: 1.0, alpha: 0.5).cgColor
+            ]
             let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-            let bodyCenter = CGPoint(x: center.x - radius * 0.18, y: center.y - radius * 0.22)
-            context.drawRadialGradient(gradient, startCenter: bodyCenter, startRadius: 0.0, endCenter: bodyCenter, endRadius: radius * 1.18, options: .drawsAfterEndLocation)
+            context.drawRadialGradient(gradient, startCenter: center, startRadius: 0.0, endCenter: center, endRadius: radius, options: [])
         }
-        // Specular highlight, upper left.
+        // A faint shade on the lower side for volume.
         do {
             var locations: [CGFloat] = [0.0, 1.0]
-            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.9).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
+            let colors: [CGColor] = [UIColor(white: 0.0, alpha: 0.14).cgColor, UIColor(white: 0.0, alpha: 0.0).cgColor]
+            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
+            let shadeCenter = CGPoint(x: center.x + radius * 0.15, y: center.y + radius * 0.35)
+            context.drawRadialGradient(gradient, startCenter: shadeCenter, startRadius: 0.0, endCenter: shadeCenter, endRadius: radius * 0.85, options: [])
+        }
+        // Soft highlight, upper left.
+        do {
+            var locations: [CGFloat] = [0.0, 1.0]
+            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.6).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
             let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
             context.saveGState()
-            context.translateBy(x: center.x - radius * 0.42, y: center.y - radius * 0.48)
+            context.translateBy(x: center.x - radius * 0.4, y: center.y - radius * 0.45)
             context.rotate(by: -.pi * 0.2)
-            context.scaleBy(x: 1.0, y: 0.6)
-            context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: radius * 0.42, options: [])
-            context.restoreGState()
-            context.saveGState()
-            context.translateBy(x: center.x + radius * 0.5, y: center.y + radius * 0.52)
-            context.scaleBy(x: 1.0, y: 0.66)
-            context.setAlpha(0.6)
-            context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: radius * 0.2, options: [])
+            context.scaleBy(x: 1.0, y: 0.55)
+            context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: radius * 0.36, options: [])
             context.restoreGState()
         }
         context.restoreGState()
-
-        // Thin bright rim.
-        context.setStrokeColor(UIColor(white: 1.0, alpha: 0.7).cgColor)
-        context.setLineWidth(2.0)
-        context.strokeEllipse(in: CGRect(x: center.x - radius + 1.0, y: center.y - radius + 1.0, width: radius * 2.0 - 2.0, height: radius * 2.0 - 2.0))
     })
 }()
 
@@ -972,6 +976,23 @@ private class GiftIconLayer: SimpleLayer {
             self.animationLayer.add(wiggleAnimation, forKey: "wiggle")
         }
         
+        // The bubble's skin wobbles slowly, like a real soap bubble.
+        if self.bubbleLayer.animation(forKey: "wobble") == nil {
+            let wobble = CAKeyframeAnimation(keyPath: "transform")
+            wobble.values = [
+                NSValue(caTransform3D: CATransform3DIdentity),
+                NSValue(caTransform3D: CATransform3DMakeScale(1.045, 0.96, 1.0)),
+                NSValue(caTransform3D: CATransform3DMakeScale(0.965, 1.04, 1.0)),
+                NSValue(caTransform3D: CATransform3DIdentity)
+            ]
+            wobble.keyTimes = [0.0, 0.33, 0.66, 1.0]
+            wobble.calculationMode = .cubic
+            wobble.duration = TimeInterval.random(in: 2.4 ..< 3.2)
+            wobble.repeatCount = .infinity
+            wobble.beginTime = beginTime
+            self.bubbleLayer.add(wobble, forKey: "wobble")
+        }
+
         if self.shadowLayer.animation(forKey: "glow") == nil {
             let glowDuration = TimeInterval.random(in: 2.0 ..< 3.0)
             
