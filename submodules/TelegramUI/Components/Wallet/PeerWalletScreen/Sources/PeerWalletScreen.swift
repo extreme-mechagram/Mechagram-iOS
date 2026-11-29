@@ -705,7 +705,6 @@ private final class PeerWalletOverlayComponent: Component {
                     self.changeLookButton.layer.cornerRadius = 16.0
                     self.changeLookButton.titleLabel?.font = Font.semibold(14.0)
                     self.changeLookButton.setTitleColor(.white, for: .normal)
-                    self.changeLookButton.contentEdgeInsets = UIEdgeInsets(top: 0.0, left: 14.0, bottom: 0.0, right: 14.0)
                     self.changeLookButton.addTarget(self, action: #selector(self.changeLookPressed), for: .touchUpInside)
                     self.changeLookButton.alpha = 0.0
                     self.addSubview(self.changeLookButton)
@@ -713,8 +712,9 @@ private final class PeerWalletOverlayComponent: Component {
                 let title = state.customBackgroundUploading ? "Загружаю…" : (environment.strings.baseLanguageCode == "en" ? "Change look" : "Изменить вид")
                 self.changeLookButton.setTitle(title, for: .normal)
                 self.changeLookButton.isEnabled = !state.customBackgroundUploading
-                let lookSize = self.changeLookButton.sizeThatFits(CGSize(width: 260.0, height: 32.0))
-                self.changeLookButton.frame = CGRect(x: floor(centerX - lookSize.width * 0.5), y: cardCenterY + cardSize.height * 0.5 + 12.0, width: lookSize.width, height: 32.0)
+                let titleWidth = ceil((title as NSString).size(withAttributes: [.font: Font.semibold(14.0)]).width)
+                let lookWidth = titleWidth + 28.0
+                self.changeLookButton.frame = CGRect(x: floor(centerX - lookWidth * 0.5), y: cardCenterY + cardSize.height * 0.5 + 12.0, width: lookWidth, height: 32.0)
                 self.changeLookButton.isHidden = false
             } else {
                 self.changeLookButton.isHidden = true
