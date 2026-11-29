@@ -164,14 +164,145 @@ public final class PeerInfoGiftsCoverComponent: Component {
             }
             
             self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped(_:))))
+
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panned(_:)))
+            pan.delegate = self.panDelegate
+            self.panDelegate.shouldBegin = { [weak self] location in
+                guard let self else {
+                    return false
+                }
+                return self.iconLayers.values.contains(where: { $0 !== self.dragLayer && $0.frame.contains(location) })
+            }
+            self.addGestureRecognizer(pan)
         }
-        
+
         required public init?(coder aDecoder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
-        
+
         deinit {
             self.giftsDisposable?.dispose()
+            self.dragLayer?.removeFromSuperlayer()
+        }
+
+        // MARK: Mechagram: drag a gift bubble anywhere on the screen
+        //
+        // A gift bubble can be pulled out of the header: it moves into the
+        // window's layer, grows, stretches along the movement like jelly and
+        // follows the finger over the whole screen; released, it springs home.
+
+        private let panDelegate = GiftBubblePanDelegate()
+        private var dragLayer: GiftIconLayer?
+        private var dragHome: CGPoint = .zero
+        private var dragBaseScale: CGFloat = 1.0
+        private static let dragGrowScale: CGFloat = 2.3
+
+        private func dragTransform(scale: CGFloat, velocity: CGPoint) -> CATransform3D {
+            let speed = sqrt(velocity.x * velocity.x + velocity.y * velocity.y)
+            let stretch = min(0.38, speed / 4500.0)
+            let angle = atan2(velocity.y, velocity.x)
+            var transform = CATransform3DMakeScale(scale, scale, 1.0)
+            if stretch > 0.001 {
+                var jelly = CATransform3DMakeRotation(-angle, 0.0, 0.0, 1.0)
+                jelly = CATransform3DConcat(jelly, CATransform3DMakeScale(1.0 + stretch, 1.0 - stretch * 0.55, 1.0))
+                jelly = CATransform3DConcat(jelly, CATransform3DMakeRotation(angle, 0.0, 0.0, 1.0))
+                transform = CATransform3DConcat(transform, jelly)
+            }
+            return transform
+        }
+
+        @objc private func panned(_ gestureRecognizer: UIPanGestureRecognizer) {
+            guard let window = self.window else {
+                return
+            }
+            let host = window.layer
+            switch gestureRecognizer.state {
+            case .began:
+                let location = gestureRecognizer.location(in: self)
+                guard self.dragLayer == nil, let iconLayer = self.iconLayers.values.first(where: { $0.frame.contains(location) }) else {
+                    return
+                }
+                self.dragLayer = iconLayer
+                self.dragHome = iconLayer.position
+                self.dragBaseScale = (iconLayer.value(forKeyPath: "transform.scale.x") as? CGFloat) ?? 1.0
+                let position = self.layer.convert(iconLayer.position, to: host)
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                iconLayer.removeFromSuperlayer()
+                host.addSublayer(iconLayer)
+                iconLayer.position = position
+                CATransaction.commit()
+
+                let grow = CABasicAnimation(keyPath: "transform")
+                grow.fromValue = NSValue(caTransform3D: iconLayer.transform)
+                let grown = self.dragTransform(scale: self.dragBaseScale * View.dragGrowScale, velocity: .zero)
+                grow.toValue = NSValue(caTransform3D: grown)
+                grow.duration = 0.2
+                grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                iconLayer.transform = grown
+                iconLayer.add(grow, forKey: "grow")
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            case .changed:
+                guard let iconLayer = self.dragLayer else {
+                    return
+                }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                iconLayer.position = gestureRecognizer.location(in: window)
+                if iconLayer.animation(forKey: "grow") == nil {
+                    iconLayer.transform = self.dragTransform(scale: self.dragBaseScale * View.dragGrowScale, velocity: gestureRecognizer.velocity(in: window))
+                }
+                CATransaction.commit()
+            case .ended, .cancelled, .failed:
+                guard let iconLayer = self.dragLayer else {
+                    return
+                }
+                let target = self.layer.convert(self.dragHome, to: host)
+                let from = iconLayer.presentation()?.position ?? iconLayer.position
+                let fromTransform = iconLayer.presentation()?.transform ?? iconLayer.transform
+                let restTransform = CATransform3DMakeScale(self.dragBaseScale, self.dragBaseScale, 1.0)
+
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { [weak self, weak iconLayer] in
+                    guard let self, let iconLayer else {
+                        return
+                    }
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    iconLayer.removeFromSuperlayer()
+                    if self.iconLayers.values.contains(where: { $0 === iconLayer }) {
+                        self.layer.addSublayer(iconLayer)
+                        iconLayer.position = self.dragHome
+                        iconLayer.transform = restTransform
+                    }
+                    CATransaction.commit()
+                    if self.dragLayer === iconLayer {
+                        self.dragLayer = nil
+                    }
+                }
+                let spring = CASpringAnimation(keyPath: "position")
+                spring.fromValue = NSValue(cgPoint: from)
+                spring.toValue = NSValue(cgPoint: target)
+                spring.damping = 14.0
+                spring.stiffness = 170.0
+                spring.mass = 1.0
+                spring.initialVelocity = 0.0
+                spring.duration = spring.settlingDuration
+                iconLayer.position = target
+                iconLayer.add(spring, forKey: "return")
+
+                let shrink = CASpringAnimation(keyPath: "transform")
+                shrink.fromValue = NSValue(caTransform3D: fromTransform)
+                shrink.toValue = NSValue(caTransform3D: restTransform)
+                shrink.damping = 12.0
+                shrink.stiffness = 200.0
+                shrink.duration = shrink.settlingDuration
+                iconLayer.transform = restTransform
+                iconLayer.add(shrink, forKey: "shrink")
+                CATransaction.commit()
+            default:
+                break
+            }
         }
         
         @objc private func tapped(_ gestureRecognizer: UITapGestureRecognizer) {
@@ -421,7 +552,14 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 let effectiveAngle = toAngle * itemScaleFraction
                 
                 let absolutePosition = getAbsolutePosition(position: effectivePosition, centerPoint: component.avatarCenter)
-                                
+
+                if iconLayer === self.dragLayer {
+                    // Being dragged in the window: only remember where home is now.
+                    self.dragHome = absolutePosition
+                    index += 1
+                    continue
+                }
+
                 iconTransition.setBounds(layer: iconLayer, bounds: CGRect(origin: .zero, size: iconSize))
                 iconTransition.setPosition(layer: iconLayer, position: absolutePosition)
                 iconLayer.updateRotation(effectiveAngle, transition: iconTransition)
@@ -847,6 +985,18 @@ private class GiftIconLayer: SimpleLayer {
             glowAnimation.beginTime = beginTime
             self.shadowLayer.add(glowAnimation, forKey: "glow")
         }
+    }
+}
+
+/// Lets the bubble pan begin only on a gift, so header scrolling is untouched.
+private final class GiftBubblePanDelegate: NSObject, UIGestureRecognizerDelegate {
+    var shouldBegin: ((CGPoint) -> Bool)?
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let view = gestureRecognizer.view else {
+            return false
+        }
+        return self.shouldBegin?(gestureRecognizer.location(in: view)) ?? false
     }
 }
 
