@@ -86,7 +86,7 @@ public enum WalletCardUpdateError: Error, Equatable, Sendable {
 }
 
 func _internal_setWalletCardStickers(account: Account, stickers: [WalletCard.InputSticker], backgroundNftAddress: String?) -> Signal<WalletCard, WalletCardUpdateError> {
-    if let backgroundNftAddress, !stickers.contains(where: { $0.nftAddress == backgroundNftAddress }) {
+    if let backgroundNftAddress, !backgroundNftAddress.hasPrefix(walletCardPhotoBackgroundPrefix), !stickers.contains(where: { $0.nftAddress == backgroundNftAddress }) {
         return .fail(.invalidSticker)
     }
     guard stickers.count <= 10 else { return .fail(.limitExceeded) }
@@ -107,4 +107,59 @@ func _internal_setWalletCardStickers(account: Account, stickers: [WalletCard.Inp
     return account.network.request(Api.functions.wallet.setCardStickers(flags: backgroundNftAddress == nil ? 0 : 1, stickers: input, bgNftAddress: backgroundNftAddress), automaticFloodWait: false)
     |> mapError { WalletCardUpdateError(description: $0.errorDescription) }
     |> map { WalletCard(apiCard: $0) }
+}
+
+/// Mechagram: the owner's photo or GIF as the card background. The server takes
+/// "mechagram-bg:<document id>" as the background without a sticker for it and
+/// returns it as backgroundNft (a synthetic gift whose model file is the picture).
+public let walletCardPhotoBackgroundPrefix = "mechagram-bg:"
+
+func _internal_uploadWalletCardBackground(account: Account, data: Data, mimeType: String, fileName: String, animated: Bool) -> Signal<WalletCard, WalletCardUpdateError> {
+    return multipartUpload(network: account.network, postbox: account.postbox, source: .data(data), encrypt: false, tag: nil, hintFileSize: Int64(data.count), hintFileIsLarge: false, forceNoBigParts: false)
+    |> mapError { _ -> WalletCardUpdateError in
+        return .generic
+    }
+    |> mapToSignal { result -> Signal<WalletCard, WalletCardUpdateError> in
+        guard case let .inputFile(inputFile) = result else {
+            return .complete()
+        }
+        var attributes: [Api.DocumentAttribute] = [.documentAttributeFilename(.init(fileName: fileName))]
+        if animated {
+            attributes.append(.documentAttributeAnimated)
+        }
+        let media: Api.InputMedia = .inputMediaUploadedDocument(.init(flags: 1 << 4, file: inputFile, thumb: nil, mimeType: mimeType, attributes: attributes, stickers: nil, videoCover: nil, videoTimestamp: nil, ttlSeconds: nil))
+        return account.network.request(Api.functions.messages.uploadMedia(flags: 0, businessConnectionId: nil, peer: .inputPeerSelf, media: media))
+        |> mapError { error -> WalletCardUpdateError in
+            return WalletCardUpdateError(description: error.errorDescription)
+        }
+        |> mapToSignal { uploaded -> Signal<WalletCard, WalletCardUpdateError> in
+            guard case let .messageMediaDocument(mediaData) = uploaded, case let .document(documentData)? = mediaData.document else {
+                return .fail(.generic)
+            }
+            let documentId = documentData.id
+            return account.postbox.transaction { transaction -> [WalletCard.Sticker] in
+                return (transaction.getPeerCachedData(peerId: account.peerId) as? CachedUserData)?.walletCard?.stickers ?? []
+            }
+            |> castError(WalletCardUpdateError.self)
+            |> mapToSignal { stickers -> Signal<WalletCard, WalletCardUpdateError> in
+                // Keep the stickers already on the card where they are.
+                let input: [Api.InputWalletCardSticker] = stickers.map { sticker in
+                    let c = sticker.coordinates
+                    return .inputWalletCardSticker(.init(coordinates: .mediaAreaCoordinates(.init(
+                        flags: c.cornerRadius == nil ? 0 : 1, x: c.x, y: c.y, w: c.width, h: c.height,
+                        rotation: c.rotation, radius: c.cornerRadius)), nftAddress: sticker.nft.address))
+                }
+                return account.network.request(Api.functions.wallet.setCardStickers(flags: 1, stickers: input, bgNftAddress: walletCardPhotoBackgroundPrefix + "\(documentId)"), automaticFloodWait: false)
+                |> mapError { WalletCardUpdateError(description: $0.errorDescription) }
+                |> mapToSignal { apiCard -> Signal<WalletCard, WalletCardUpdateError> in
+                    let card = WalletCard(apiCard: apiCard)
+                    return _internal_fetchAndUpdateCachedPeerData(accountPeerId: account.peerId, peerId: account.peerId, network: account.network, postbox: account.postbox)
+                    |> castError(WalletCardUpdateError.self)
+                    |> map { _ -> WalletCard in
+                        return card
+                    }
+                }
+            }
+        }
+    }
 }

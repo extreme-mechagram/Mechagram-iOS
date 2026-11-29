@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import ImageIO
 import Display
 import AccountContext
 import TelegramCore
@@ -58,6 +59,12 @@ private final class PeerWalletOverlayComponent: Component {
         var fiatCurrency: WalletContext.FiatCurrency = .usd
         var fiatRate: WalletContext.FiatRate?
         var hasOwnWallet: Bool
+        /// Mechagram: the owner's photo/GIF card background, decoded.
+        var customBackground: UIImage?
+        var customBackgroundUploading = false
+        private var customBackgroundFileId: Int64?
+        private let customBackgroundDisposable = MetaDisposable()
+        private let customBackgroundFetch = MetaDisposable()
         private let disposables = DisposableSet()
 
         init(context: AccountContext, peer: EnginePeer, card: WalletCard?) {
@@ -96,7 +103,50 @@ private final class PeerWalletOverlayComponent: Component {
             }
         }
 
+        private func updateCustomBackground(_ card: WalletCard?, context: AccountContext) {
+            var file: TelegramMediaFile?
+            if let background = card?.backgroundNft, background.address.hasPrefix(walletCardPhotoBackgroundPrefix), let gift = background.gift {
+                for attribute in gift.attributes {
+                    if case let .model(_, modelFile, _, _) = attribute {
+                        file = modelFile
+                    }
+                }
+            }
+            guard let file else {
+                self.customBackgroundFileId = nil
+                self.customBackgroundDisposable.set(nil)
+                self.customBackgroundFetch.set(nil)
+                self.customBackground = nil
+                return
+            }
+            if self.customBackgroundFileId == file.fileId.id {
+                return
+            }
+            self.customBackgroundFileId = file.fileId.id
+            self.customBackgroundFetch.set(context.engine.resources.fetch(
+                reference: FileMediaReference.standalone(media: file).resourceReference(file.resource),
+                userLocation: .other,
+                userContentType: .image
+            ).startStrict())
+            let isGif = file.mimeType == "image/gif"
+            self.customBackgroundDisposable.set((context.engine.resources.data(resource: EngineMediaResource(file.resource))
+            |> filter { $0.isComplete }
+            |> take(1)
+            |> map { data -> UIImage? in
+                guard let bytes = try? Data(contentsOf: URL(fileURLWithPath: data.path)) else {
+                    return nil
+                }
+                return isGif ? walletCardAnimatedImage(bytes) : UIImage(data: bytes)
+            }
+            |> deliverOnMainQueue).startStrict(next: { [weak self] image in
+                guard let self else { return }
+                self.customBackground = image
+                self.updated(transition: .immediate)
+            }))
+        }
+
         private func updateCard(_ card: WalletCard?, context: AccountContext) {
+            self.updateCustomBackground(card, context: context)
             guard self.card != card else { return }
             let previous = self.card
             self.card = card
@@ -121,6 +171,8 @@ private final class PeerWalletOverlayComponent: Component {
 
         deinit {
             self.disposables.dispose()
+            self.customBackgroundDisposable.dispose()
+            self.customBackgroundFetch.dispose()
         }
     }
 
@@ -161,6 +213,7 @@ private final class PeerWalletOverlayComponent: Component {
         private let sendButton = ComponentView<Empty>()
         private var dismissAction: (() -> Void)?
         private weak var state: State?
+        private var component: PeerWalletOverlayComponent?
         private let stickerPlayback = WalletGiftStickerPlayback()
         private let stickerTap = UITapGestureRecognizer()
 
@@ -409,7 +462,44 @@ private final class PeerWalletOverlayComponent: Component {
                 let buttonProgress = self.usesFlight ? flight(p - (dismissing ? 0.0 : 0.06), start: 2.4, arrival: 0.25) : 1.0 - pow(1.0 - min(1.0, p / 0.77), 3.0)
                 button.center = CGPoint(x: self.buttonFrame.midX, y: self.buttonFrame.midY + (self.animationSize.height - self.buttonFrame.minY + 8.0) * (1.0 - buttonProgress))
                 button.alpha = 1.0
+                self.changeLookButton.alpha = max(0.0, min(1.0, buttonProgress))
             }
+        }
+
+        // MARK: Mechagram: own photo/GIF as the card background
+
+        private let changeLookButton = UIButton(type: .custom)
+        private var imagePickerDelegate: WalletCardImagePickerDelegate?
+
+        @objc private func changeLookPressed() {
+            guard let component = self.component, let window = self.window, var top = window.rootViewController else {
+                return
+            }
+            while let presented = top.presentedViewController {
+                top = presented
+            }
+            let picker = UIImagePickerController()
+            picker.sourceType = .photoLibrary
+            picker.mediaTypes = ["public.image"]
+            let delegate = WalletCardImagePickerDelegate(completion: { [weak self] data, mimeType, fileName, animated in
+                self?.imagePickerDelegate = nil
+                guard let self, let data, let state = self.state else {
+                    return
+                }
+                state.customBackgroundUploading = true
+                state.updated(transition: .immediate)
+                let _ = (component.context.engine.wallet.uploadCardBackground(data: data, mimeType: mimeType, fileName: fileName, animated: animated)
+                |> deliverOnMainQueue).startStandalone(error: { [weak state] _ in
+                    state?.customBackgroundUploading = false
+                    state?.updated(transition: .immediate)
+                }, completed: { [weak state] in
+                    state?.customBackgroundUploading = false
+                    state?.updated(transition: .immediate)
+                })
+            })
+            self.imagePickerDelegate = delegate
+            picker.delegate = delegate
+            top.present(picker, animated: true)
         }
 
         private func animate(to target: CGFloat, duration: Double, completion: @escaping () -> Void) {
@@ -514,6 +604,7 @@ private final class PeerWalletOverlayComponent: Component {
         func update(component: PeerWalletOverlayComponent, availableSize: CGSize, state: State, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
             let environment = environment[EnvironmentType.self].value
             let controller = environment.controller
+            self.component = component
             self.dismissAction = {
                 (controller() as? PeerWalletScreen)?.finish(animated: true)
             }
@@ -584,7 +675,11 @@ private final class PeerWalletOverlayComponent: Component {
             } else {
                 self.notice.view?.isHidden = true
             }
-            let cardHeightLimit = max(1.0, buttonTop - 24.0 - cardTopLimit)
+            // Mechagram: the own card leaves room for the Change look button under it.
+            let isOwnCard = component.peer.id == component.context.account.peerId
+            let changeLookHeight: CGFloat = isOwnCard ? 44.0 : 0.0
+            let cardBottomLimit = buttonTop - changeLookHeight
+            let cardHeightLimit = max(1.0, cardBottomLimit - 24.0 - cardTopLimit)
             let cardWidth = min(430.0, max(1.0, contentWidth - 44.0), cardHeightLimit * 370.0 / 220.0)
             let cardSize = self.card.update(
                 transition: transition,
@@ -603,7 +698,27 @@ private final class PeerWalletOverlayComponent: Component {
                 environment: {},
                 containerSize: CGSize(width: cardWidth, height: cardHeightLimit)
             )
-            let cardCenterY = max(cardTopLimit + cardSize.height * 0.5, min(availableSize.height * 0.5, buttonTop - 24.0 - cardSize.height * 0.5))
+            let cardCenterY = max(cardTopLimit + cardSize.height * 0.5, min(availableSize.height * 0.5, cardBottomLimit - 24.0 - cardSize.height * 0.5))
+            if isOwnCard {
+                if self.changeLookButton.superview == nil {
+                    self.changeLookButton.backgroundColor = UIColor(white: 0.11, alpha: 0.8)
+                    self.changeLookButton.layer.cornerRadius = 16.0
+                    self.changeLookButton.titleLabel?.font = Font.semibold(14.0)
+                    self.changeLookButton.setTitleColor(.white, for: .normal)
+                    self.changeLookButton.contentEdgeInsets = UIEdgeInsets(top: 0.0, left: 14.0, bottom: 0.0, right: 14.0)
+                    self.changeLookButton.addTarget(self, action: #selector(self.changeLookPressed), for: .touchUpInside)
+                    self.changeLookButton.alpha = 0.0
+                    self.addSubview(self.changeLookButton)
+                }
+                let title = state.customBackgroundUploading ? "Загружаю…" : (environment.strings.baseLanguageCode == "en" ? "Change look" : "Изменить вид")
+                self.changeLookButton.setTitle(title, for: .normal)
+                self.changeLookButton.isEnabled = !state.customBackgroundUploading
+                let lookSize = self.changeLookButton.sizeThatFits(CGSize(width: 260.0, height: 32.0))
+                self.changeLookButton.frame = CGRect(x: floor(centerX - lookSize.width * 0.5), y: cardCenterY + cardSize.height * 0.5 + 12.0, width: lookSize.width, height: 32.0)
+                self.changeLookButton.isHidden = false
+            } else {
+                self.changeLookButton.isHidden = true
+            }
             if let cardView = self.card.view {
                 if cardView.superview == nil {
                     self.cardEdgeView.addSubview(cardView)
@@ -647,6 +762,7 @@ private final class PeerWalletOverlayComponent: Component {
                     }
                 }
                 cardView.setCardStickers(state.stickers, images: state.stickerMedia.compactMapValues { $0.first?.image }, hidden: [])
+                cardView.setCustomBackground(state.customBackground)
                 self.state = state
                 if self.stickerTap.view !== cardView { cardView.addGestureRecognizer(self.stickerTap) }
                 let source = state.stickers.last(where: { $0.style != nil })
@@ -771,5 +887,79 @@ public final class PeerWalletScreen: ViewControllerComponentContainer {
         } else {
             dismiss()
         }
+    }
+}
+
+/// Mechagram: decodes a GIF into an animated UIImage (frame delays from ImageIO).
+func walletCardAnimatedImage(_ data: Data) -> UIImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+        return UIImage(data: data)
+    }
+    let count = CGImageSourceGetCount(source)
+    if count <= 1 {
+        return UIImage(data: data)
+    }
+    var frames: [UIImage] = []
+    var duration: Double = 0.0
+    // Large GIFs are thinned to keep memory reasonable.
+    let step = max(1, count / 120)
+    var index = 0
+    while index < count {
+        if let cgImage = CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+            var delay = 0.1
+            if let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+               let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any] {
+                if let value = gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double, value > 0.0 {
+                    delay = value
+                } else if let value = gif[kCGImagePropertyGIFDelayTime] as? Double, value > 0.0 {
+                    delay = value
+                }
+            }
+            duration += max(0.02, delay) * Double(step)
+            frames.append(UIImage(cgImage: cgImage))
+        }
+        index += step
+    }
+    if frames.isEmpty {
+        return UIImage(data: data)
+    }
+    return UIImage.animatedImage(with: frames, duration: duration)
+}
+
+/// Mechagram: the photo library picker for the card background (GIFs stay GIFs,
+/// photos are scaled to 1280 px and sent as JPEG).
+final class WalletCardImagePickerDelegate: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    private let completion: (Data?, String, String, Bool) -> Void
+
+    init(completion: @escaping (Data?, String, String, Bool) -> Void) {
+        self.completion = completion
+        super.init()
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        picker.dismiss(animated: true)
+        if let url = info[.imageURL] as? URL, url.pathExtension.lowercased() == "gif", let data = try? Data(contentsOf: url), data.count <= 8 * 1024 * 1024 {
+            self.completion(data, "image/gif", "card.gif", true)
+            return
+        }
+        guard let image = info[.originalImage] as? UIImage else {
+            self.completion(nil, "", "", false)
+            return
+        }
+        let maxSide: CGFloat = 1280.0
+        let size = image.size
+        let scale = min(1.0, maxSide / max(size.width, size.height, 1.0))
+        let target = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let scaled = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        self.completion(scaled.jpegData(compressionQuality: 0.88), "image/jpeg", "card.jpg", false)
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
+        self.completion(nil, "", "", false)
     }
 }

@@ -34,6 +34,11 @@ public extension TelegramEngine {
             return _internal_setWalletCardStickers(account: self.account, stickers: stickers, backgroundNftAddress: backgroundNftAddress)
         }
 
+        /// Mechagram: uploads a photo/GIF and makes it the own card's background.
+        public func uploadCardBackground(data: Data, mimeType: String, fileName: String, animated: Bool) -> Signal<WalletCard, WalletCardUpdateError> {
+            return _internal_uploadWalletCardBackground(account: self.account, data: data, mimeType: mimeType, fileName: fileName, animated: animated)
+        }
+
         public func getNfts(offset: String, limit: Int32 = 20) -> Signal<WalletNfts, WalletGetNftsError> {
             return _internal_getWalletNfts(account: self.account, offset: offset, limit: limit)
         }

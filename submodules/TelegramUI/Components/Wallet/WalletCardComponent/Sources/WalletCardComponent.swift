@@ -185,6 +185,25 @@ public final class WalletCardComponent: Component {
         private let shadowView = UIView()
         private let backgroundView = WalletCardBackgroundView()
         private let foregroundView = UIControl()
+        /// Mechagram: the owner's photo/GIF, under the texts and stickers of the face.
+        private let customBackgroundView = WalletCardCustomBackgroundView()
+
+        /// Mechagram: shows the owner's photo or (animated) GIF as the card face; nil removes it.
+        public func setCustomBackground(_ image: UIImage?) {
+            if self.customBackgroundView.imageView.image === image {
+                return
+            }
+            self.customBackgroundView.imageView.image = image
+            if let image, let images = image.images, images.count > 1 {
+                self.customBackgroundView.imageView.animationImages = images
+                self.customBackgroundView.imageView.animationDuration = image.duration
+                self.customBackgroundView.imageView.startAnimating()
+            } else {
+                self.customBackgroundView.imageView.stopAnimating()
+                self.customBackgroundView.imageView.animationImages = nil
+            }
+            self.customBackgroundView.isHidden = image == nil
+        }
         private let stickerContainer = UIView()
         private var stickerViews: [String: WalletCardStickerView] = [:]
         private var stickerMaskKey = ""
@@ -741,6 +760,11 @@ public final class WalletCardComponent: Component {
             self.foregroundView.layer.allowsEdgeAntialiasing = true
             self.foregroundView.addTarget(self, action: #selector(self.cardPressed), for: .touchUpInside)
             self.addSubview(self.foregroundView)
+            self.customBackgroundView.isUserInteractionEnabled = false
+            self.customBackgroundView.isHidden = true
+            self.customBackgroundView.frame = self.foregroundView.bounds
+            self.customBackgroundView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            self.foregroundView.addSubview(self.customBackgroundView)
             self.stickerContainer.isUserInteractionEnabled = false
             self.foregroundView.addSubview(self.stickerContainer)
 
@@ -2202,5 +2226,41 @@ private func formattedWalletAddress(_ address: String) -> String {
         return firstLine
     } else {
         return firstLine + "\n" + secondLine
+    }
+}
+
+/// Mechagram: the photo/GIF card face — aspect-filled, rounded like the card,
+/// with a soft shade so the balance and the name stay readable.
+final class WalletCardCustomBackgroundView: UIView {
+    let imageView = UIImageView()
+    private let shadeLayer = CAGradientLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.clipsToBounds = true
+        self.imageView.contentMode = .scaleAspectFill
+        self.imageView.clipsToBounds = true
+        self.addSubview(self.imageView)
+        self.shadeLayer.colors = [
+            UIColor(white: 0.0, alpha: 0.2).cgColor,
+            UIColor(white: 0.0, alpha: 0.06).cgColor,
+            UIColor(white: 0.0, alpha: 0.35).cgColor
+        ]
+        self.shadeLayer.locations = [0.0, 0.45, 1.0]
+        self.layer.addSublayer(self.shadeLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        self.layer.cornerRadius = 20.0 * self.bounds.width / 370.0
+        self.imageView.frame = self.bounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.shadeLayer.frame = self.bounds
+        CATransaction.commit()
     }
 }
