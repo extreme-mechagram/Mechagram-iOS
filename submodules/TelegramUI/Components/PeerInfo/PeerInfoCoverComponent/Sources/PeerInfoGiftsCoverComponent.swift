@@ -132,6 +132,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
         private let seed = UInt(Date().timeIntervalSince1970)
         
         private let trackingLayer = HierarchyTrackingLayer()
+        private let avatarRimLayer = SimpleLayer()
         private var isCurrentlyInHierarchy = false
         
         private var isUpdating = false
@@ -142,7 +143,11 @@ public final class PeerInfoGiftsCoverComponent: Component {
             self.clipsToBounds = true
             
             self.layer.addSublayer(self.trackingLayer)
-            
+
+            self.avatarRimLayer.contents = avatarRimImage?.cgImage
+            self.avatarRimLayer.opacity = 0.0
+            self.layer.addSublayer(self.avatarRimLayer)
+
             self.trackingLayer.didEnterHierarchy = { [weak self] in
                 guard let self else {
                     return
@@ -320,7 +325,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                     containerSize: CGSize(width: availableSize.width, height: component.defaultHeight),
                     centerFrame: component.avatarSize.centered(around: avatarCenter),
                     exclusionZones: excludeRects,
-                    minimumDistance: 42.0,
+                    minimumDistance: 52.0,
                     edgePadding: 5.0,
                     seed: self.seed
                 )
@@ -442,6 +447,14 @@ public final class PeerInfoGiftsCoverComponent: Component {
             for id in removeIds {
                 self.iconLayers.removeValue(forKey: id)
             }
+
+            // Mechagram: a light rim on the avatar while pinned gifts float around it.
+            let showsRim = !self.iconLayers.isEmpty && component.peerId.namespace == Namespaces.Peer.CloudUser && component.avatarCenter.y >= 0.0 && component.avatarSize.width > 0.0
+            let rimScale: CGFloat = 220.0 / 200.0
+            let rimSize = CGSize(width: component.avatarSize.width * rimScale, height: component.avatarSize.height * rimScale)
+            transition.setFrame(layer: self.avatarRimLayer, frame: rimSize.centered(around: component.avatarCenter))
+            transition.setAlpha(layer: self.avatarRimLayer, alpha: showsRim ? max(0.0, 1.0 - component.avatarTransitionFraction * 2.0) : 0.0)
+
             return availableSize
         }
     }
@@ -464,6 +477,87 @@ private var shadowImage: UIImage? = {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
         context.drawRadialGradient(gradient, startCenter: CGPoint(x: size.width / 2.0, y: size.height / 2.0), startRadius: 0.0, endCenter: CGPoint(x: size.width / 2.0, y: size.height / 2.0), endRadius: size.width / 2.0, options: .drawsAfterEndLocation)
+    })
+}()
+
+/// Mechagram: a frosted glass sphere with a specular highlight, drawn once and shared by every gift icon.
+private var giftBubbleImage: UIImage? = {
+    return generateImage(CGSize(width: 104.0, height: 104.0), rotatedContext: { size, context in
+        context.clear(CGRect(origin: .zero, size: size))
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
+        let radius = size.width / 2.0 - 2.0
+
+        // Soft drop shadow under the sphere.
+        do {
+            var locations: [CGFloat] = [0.8, 1.0]
+            let colors: [CGColor] = [UIColor(white: 0.0, alpha: 0.18).cgColor, UIColor(white: 0.0, alpha: 0.0).cgColor]
+            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
+            context.drawRadialGradient(gradient, startCenter: CGPoint(x: center.x, y: center.y + 2.0), startRadius: 0.0, endCenter: CGPoint(x: center.x, y: center.y + 2.0), endRadius: radius + 2.0, options: [])
+        }
+
+        // Frosted body: clear in the middle, milky towards the edge.
+        context.saveGState()
+        context.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2.0, height: radius * 2.0))
+        context.clip()
+        do {
+            var locations: [CGFloat] = [0.0, 0.7, 1.0]
+            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.14).cgColor, UIColor(rgb: 0xe8eef5, alpha: 0.3).cgColor, UIColor(white: 1.0, alpha: 0.62).cgColor]
+            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
+            let bodyCenter = CGPoint(x: center.x - radius * 0.18, y: center.y - radius * 0.22)
+            context.drawRadialGradient(gradient, startCenter: bodyCenter, startRadius: 0.0, endCenter: bodyCenter, endRadius: radius * 1.18, options: .drawsAfterEndLocation)
+        }
+        // Specular highlight, upper left.
+        do {
+            var locations: [CGFloat] = [0.0, 1.0]
+            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.9).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
+            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
+            context.saveGState()
+            context.translateBy(x: center.x - radius * 0.42, y: center.y - radius * 0.48)
+            context.rotate(by: -.pi * 0.2)
+            context.scaleBy(x: 1.0, y: 0.6)
+            context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: radius * 0.42, options: [])
+            context.restoreGState()
+            context.saveGState()
+            context.translateBy(x: center.x + radius * 0.5, y: center.y + radius * 0.52)
+            context.scaleBy(x: 1.0, y: 0.66)
+            context.setAlpha(0.6)
+            context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: radius * 0.2, options: [])
+            context.restoreGState()
+        }
+        context.restoreGState()
+
+        // Thin bright rim.
+        context.setStrokeColor(UIColor(white: 1.0, alpha: 0.7).cgColor)
+        context.setLineWidth(2.0)
+        context.strokeEllipse(in: CGRect(x: center.x - radius + 1.0, y: center.y - radius + 1.0, width: radius * 2.0 - 2.0, height: radius * 2.0 - 2.0))
+    })
+}()
+
+/// Mechagram: the soft light rim drawn around the avatar when gifts are pinned.
+private var avatarRimImage: UIImage? = {
+    return generateImage(CGSize(width: 220.0, height: 220.0), rotatedContext: { size, context in
+        context.clear(CGRect(origin: .zero, size: size))
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
+        // The avatar fills the inner 200pt; the rim sits on its edge with a glow outside.
+        let radius: CGFloat = 100.0
+        do {
+            var locations: [CGFloat] = [0.0, 0.5, 1.0]
+            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.0).cgColor, UIColor(white: 1.0, alpha: 0.28).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
+            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
+            context.drawRadialGradient(gradient, startCenter: center, startRadius: radius - 6.0, endCenter: center, endRadius: radius + 10.0, options: [])
+        }
+        context.saveGState()
+        context.setLineWidth(4.0)
+        context.addEllipse(in: CGRect(x: center.x - radius + 1.0, y: center.y - radius + 1.0, width: radius * 2.0 - 2.0, height: radius * 2.0 - 2.0))
+        context.replacePathWithStrokedPath()
+        context.clip()
+        var locations: [CGFloat] = [0.0, 0.55, 1.0]
+        let colors: [CGColor] = [UIColor(white: 1.0, alpha: 1.0).cgColor, UIColor(white: 1.0, alpha: 0.35).cgColor, UIColor(white: 1.0, alpha: 0.9).cgColor]
+        let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
+        context.drawLinearGradient(gradient, start: CGPoint(x: center.x - radius, y: center.y - radius), end: CGPoint(x: center.x + radius, y: center.y + radius), options: [])
+        context.restoreGState()
     })
 }()
 
@@ -550,6 +644,8 @@ private class GiftIconLayer: SimpleLayer {
     }
     
     let shadowLayer = SimpleLayer()
+    /// Mechagram: the glass bubble each pinned gift floats in.
+    let bubbleLayer = SimpleLayer()
     let starsLayer = StarsEffectLayer()
     let animationLayer: InlineStickerItemLayer
     
@@ -613,7 +709,10 @@ private class GiftIconLayer: SimpleLayer {
         self.starsLayer.frame = starsFrame
         self.starsLayer.update(color: glowing ? .white : color, size: starsFrame.size)
         
+        self.bubbleLayer.contents = giftBubbleImage?.cgImage
+
         self.addSublayer(self.shadowLayer)
+        self.addSublayer(self.bubbleLayer)
         self.addSublayer(self.starsLayer)
         self.addSublayer(self.animationLayer)
     }
@@ -674,7 +773,10 @@ private class GiftIconLayer: SimpleLayer {
         self.starsLayer.frame = starsFrame
         self.starsLayer.update(color: glowing ? .white : color, size: starsFrame.size)
         
+        self.bubbleLayer.contents = giftBubbleImage?.cgImage
+
         self.addSublayer(self.shadowLayer)
+        self.addSublayer(self.bubbleLayer)
         self.addSublayer(self.starsLayer)
         self.addSublayer(self.animationLayer)
     }
@@ -685,6 +787,8 @@ private class GiftIconLayer: SimpleLayer {
     
     override func layoutSublayers() {
         self.shadowLayer.frame = CGRect(origin: .zero, size: self.bounds.size).insetBy(dx: -8.0, dy: -8.0)
+        let bubbleInset = floor(self.bounds.width * 0.3)
+        self.bubbleLayer.frame = CGRect(origin: .zero, size: self.bounds.size).insetBy(dx: -bubbleInset, dy: -bubbleInset)
         self.animationLayer.bounds = CGRect(origin: .zero, size: self.bounds.size)
         self.animationLayer.position = CGPoint(x: self.bounds.width / 2.0, y: self.bounds.height / 2.0)
     }
