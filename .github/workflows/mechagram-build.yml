@@ -44,7 +44,7 @@ jobs:
                         is_appstore_build="false", enable_siri=False, enable_icloud=False)
           Path("build-system/mechagram-device.json").write_text(json.dumps(config))
           PY
-          python3 build-system/Make/Make.py --overrideXcodeVersion build \
+          python3 build-system/Make/Make.py --overrideXcodeVersion build --continueOnError \
             --configurationPath=build-system/mechagram-device.json \
             --xcodeManagedCodesigning \
             --configuration=release_arm64 --buildNumber="$GITHUB_RUN_NUMBER"
