@@ -33,6 +33,9 @@ jobs:
           PY
           if ! xcrun --sdk iphoneos --show-sdk-version | awk -F. '{exit !($1 > 27 || ($1 == 27 && $2 >= 1))}'; then
             echo 'build --@build_bazel_rules_swift//swift:copt=-DMECHAGRAM_LEGACY_IOS_SDK' >> .bazelrc
+            # ScreenCaptureKit is in the iOS 27 SDK only; its code is behind canImport, but the weak link flag is not.
+            sed -i '' 's/\["-Wl,-weak_framework,ScreenCaptureKit"\]/[]/' submodules/TelegramCallsUI/BUILD
+            ! grep -n 'weak_framework,ScreenCaptureKit' submodules/TelegramCallsUI/BUILD
           fi
           echo 'build --//Telegram:disableProvisioningProfiles --features=disable_legacy_signing' >> .bazelrc
           python3 - <<'PY'
