@@ -132,7 +132,6 @@ public final class PeerInfoGiftsCoverComponent: Component {
         private let seed = UInt(Date().timeIntervalSince1970)
         
         private let trackingLayer = HierarchyTrackingLayer()
-        private let avatarRimLayer = SimpleLayer()
         private var isCurrentlyInHierarchy = false
         
         private var isUpdating = false
@@ -143,11 +142,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
             self.clipsToBounds = true
             
             self.layer.addSublayer(self.trackingLayer)
-
-            self.avatarRimLayer.contents = avatarRimImage?.cgImage
-            self.avatarRimLayer.opacity = 0.0
-            self.layer.addSublayer(self.avatarRimLayer)
-
+            
             self.trackingLayer.didEnterHierarchy = { [weak self] in
                 guard let self else {
                     return
@@ -164,145 +159,14 @@ public final class PeerInfoGiftsCoverComponent: Component {
             }
             
             self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped(_:))))
-
-            let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panned(_:)))
-            pan.delegate = self.panDelegate
-            self.panDelegate.shouldBegin = { [weak self] location in
-                guard let self else {
-                    return false
-                }
-                return self.iconLayers.values.contains(where: { $0 !== self.dragLayer && $0.frame.contains(location) })
-            }
-            self.addGestureRecognizer(pan)
         }
-
+        
         required public init?(coder aDecoder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
-
+        
         deinit {
             self.giftsDisposable?.dispose()
-            self.dragLayer?.removeFromSuperlayer()
-        }
-
-        // MARK: Mechagram: drag a gift bubble anywhere on the screen
-        //
-        // A gift bubble can be pulled out of the header: it moves into the
-        // window's layer, grows, stretches along the movement like jelly and
-        // follows the finger over the whole screen; released, it springs home.
-
-        private let panDelegate = GiftBubblePanDelegate()
-        private var dragLayer: GiftIconLayer?
-        private var dragHome: CGPoint = .zero
-        private var dragBaseScale: CGFloat = 1.0
-        private static let dragGrowScale: CGFloat = 2.3
-
-        private func dragTransform(scale: CGFloat, velocity: CGPoint) -> CATransform3D {
-            let speed = sqrt(velocity.x * velocity.x + velocity.y * velocity.y)
-            let stretch = min(0.38, speed / 4500.0)
-            let angle = atan2(velocity.y, velocity.x)
-            var transform = CATransform3DMakeScale(scale, scale, 1.0)
-            if stretch > 0.001 {
-                var jelly = CATransform3DMakeRotation(-angle, 0.0, 0.0, 1.0)
-                jelly = CATransform3DConcat(jelly, CATransform3DMakeScale(1.0 + stretch, 1.0 - stretch * 0.55, 1.0))
-                jelly = CATransform3DConcat(jelly, CATransform3DMakeRotation(angle, 0.0, 0.0, 1.0))
-                transform = CATransform3DConcat(transform, jelly)
-            }
-            return transform
-        }
-
-        @objc private func panned(_ gestureRecognizer: UIPanGestureRecognizer) {
-            guard let window = self.window else {
-                return
-            }
-            let host = window.layer
-            switch gestureRecognizer.state {
-            case .began:
-                let location = gestureRecognizer.location(in: self)
-                guard self.dragLayer == nil, let iconLayer = self.iconLayers.values.first(where: { $0.frame.contains(location) }) else {
-                    return
-                }
-                self.dragLayer = iconLayer
-                self.dragHome = iconLayer.position
-                self.dragBaseScale = (iconLayer.value(forKeyPath: "transform.scale.x") as? CGFloat) ?? 1.0
-                let position = self.layer.convert(iconLayer.position, to: host)
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                iconLayer.removeFromSuperlayer()
-                host.addSublayer(iconLayer)
-                iconLayer.position = position
-                CATransaction.commit()
-
-                let grow = CABasicAnimation(keyPath: "transform")
-                grow.fromValue = NSValue(caTransform3D: iconLayer.transform)
-                let grown = self.dragTransform(scale: self.dragBaseScale * View.dragGrowScale, velocity: .zero)
-                grow.toValue = NSValue(caTransform3D: grown)
-                grow.duration = 0.2
-                grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                iconLayer.transform = grown
-                iconLayer.add(grow, forKey: "grow")
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            case .changed:
-                guard let iconLayer = self.dragLayer else {
-                    return
-                }
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                iconLayer.position = gestureRecognizer.location(in: window)
-                if iconLayer.animation(forKey: "grow") == nil {
-                    iconLayer.transform = self.dragTransform(scale: self.dragBaseScale * View.dragGrowScale, velocity: gestureRecognizer.velocity(in: window))
-                }
-                CATransaction.commit()
-            case .ended, .cancelled, .failed:
-                guard let iconLayer = self.dragLayer else {
-                    return
-                }
-                let target = self.layer.convert(self.dragHome, to: host)
-                let from = iconLayer.presentation()?.position ?? iconLayer.position
-                let fromTransform = iconLayer.presentation()?.transform ?? iconLayer.transform
-                let restTransform = CATransform3DMakeScale(self.dragBaseScale, self.dragBaseScale, 1.0)
-
-                CATransaction.begin()
-                CATransaction.setCompletionBlock { [weak self, weak iconLayer] in
-                    guard let self, let iconLayer else {
-                        return
-                    }
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    iconLayer.removeFromSuperlayer()
-                    if self.iconLayers.values.contains(where: { $0 === iconLayer }) {
-                        self.layer.addSublayer(iconLayer)
-                        iconLayer.position = self.dragHome
-                        iconLayer.transform = restTransform
-                    }
-                    CATransaction.commit()
-                    if self.dragLayer === iconLayer {
-                        self.dragLayer = nil
-                    }
-                }
-                let spring = CASpringAnimation(keyPath: "position")
-                spring.fromValue = NSValue(cgPoint: from)
-                spring.toValue = NSValue(cgPoint: target)
-                spring.damping = 14.0
-                spring.stiffness = 170.0
-                spring.mass = 1.0
-                spring.initialVelocity = 0.0
-                spring.duration = spring.settlingDuration
-                iconLayer.position = target
-                iconLayer.add(spring, forKey: "return")
-
-                let shrink = CASpringAnimation(keyPath: "transform")
-                shrink.fromValue = NSValue(caTransform3D: fromTransform)
-                shrink.toValue = NSValue(caTransform3D: restTransform)
-                shrink.damping = 12.0
-                shrink.stiffness = 200.0
-                shrink.duration = shrink.settlingDuration
-                iconLayer.transform = restTransform
-                iconLayer.add(shrink, forKey: "shrink")
-                CATransaction.commit()
-            default:
-                break
-            }
         }
         
         @objc private func tapped(_ gestureRecognizer: UITapGestureRecognizer) {
@@ -456,7 +320,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                     containerSize: CGSize(width: availableSize.width, height: component.defaultHeight),
                     centerFrame: component.avatarSize.centered(around: avatarCenter),
                     exclusionZones: excludeRects,
-                    minimumDistance: 52.0,
+                    minimumDistance: 42.0,
                     edgePadding: 5.0,
                     seed: self.seed
                 )
@@ -552,14 +416,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 let effectiveAngle = toAngle * itemScaleFraction
                 
                 let absolutePosition = getAbsolutePosition(position: effectivePosition, centerPoint: component.avatarCenter)
-
-                if iconLayer === self.dragLayer {
-                    // Being dragged in the window: only remember where home is now.
-                    self.dragHome = absolutePosition
-                    index += 1
-                    continue
-                }
-
+                                
                 iconTransition.setBounds(layer: iconLayer, bounds: CGRect(origin: .zero, size: iconSize))
                 iconTransition.setPosition(layer: iconLayer, position: absolutePosition)
                 iconLayer.updateRotation(effectiveAngle, transition: iconTransition)
@@ -585,14 +442,6 @@ public final class PeerInfoGiftsCoverComponent: Component {
             for id in removeIds {
                 self.iconLayers.removeValue(forKey: id)
             }
-
-            // Mechagram: a light rim on the avatar while pinned gifts float around it.
-            let showsRim = !self.iconLayers.isEmpty && component.peerId.namespace == Namespaces.Peer.CloudUser && component.avatarCenter.y >= 0.0 && component.avatarSize.width > 0.0
-            let rimScale: CGFloat = 220.0 / 200.0
-            let rimSize = CGSize(width: component.avatarSize.width * rimScale, height: component.avatarSize.height * rimScale)
-            transition.setFrame(layer: self.avatarRimLayer, frame: rimSize.centered(around: component.avatarCenter))
-            transition.setAlpha(layer: self.avatarRimLayer, alpha: showsRim ? max(0.0, 1.0 - component.avatarTransitionFraction * 2.0) : 0.0)
-
             return availableSize
         }
     }
@@ -615,91 +464,6 @@ private var shadowImage: UIImage? = {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
         context.drawRadialGradient(gradient, startCenter: CGPoint(x: size.width / 2.0, y: size.height / 2.0), startRadius: 0.0, endCenter: CGPoint(x: size.width / 2.0, y: size.height / 2.0), endRadius: size.width / 2.0, options: .drawsAfterEndLocation)
-    })
-}()
-
-/// Mechagram: a frosted glass sphere with a specular highlight, drawn once and shared by every gift icon.
-private var giftBubbleImage: UIImage? = {
-    // Milky soap bubble: almost clear in the middle, glowing white towards the
-    // edge, with a soft halo outside — no hard rim and no dark shadow.
-    return generateImage(CGSize(width: 120.0, height: 120.0), rotatedContext: { size, context in
-        context.clear(CGRect(origin: .zero, size: size))
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
-        let radius: CGFloat = 50.0
-
-        // Soft halo just outside the skin.
-        do {
-            var locations: [CGFloat] = [0.0, 0.5, 1.0]
-            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.0).cgColor, UIColor(white: 1.0, alpha: 0.22).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
-            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-            context.drawRadialGradient(gradient, startCenter: center, startRadius: radius * 0.86, endCenter: center, endRadius: radius * 1.18, options: [])
-        }
-
-        context.saveGState()
-        context.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2.0, height: radius * 2.0))
-        context.clip()
-        // Milky body.
-        do {
-            var locations: [CGFloat] = [0.0, 0.5, 0.78, 0.95, 1.0]
-            let colors: [CGColor] = [
-                UIColor(white: 1.0, alpha: 0.08).cgColor,
-                UIColor(white: 1.0, alpha: 0.12).cgColor,
-                UIColor(white: 1.0, alpha: 0.32).cgColor,
-                UIColor(white: 1.0, alpha: 0.72).cgColor,
-                UIColor(white: 1.0, alpha: 0.5).cgColor
-            ]
-            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-            context.drawRadialGradient(gradient, startCenter: center, startRadius: 0.0, endCenter: center, endRadius: radius, options: [])
-        }
-        // A faint shade on the lower side for volume.
-        do {
-            var locations: [CGFloat] = [0.0, 1.0]
-            let colors: [CGColor] = [UIColor(white: 0.0, alpha: 0.14).cgColor, UIColor(white: 0.0, alpha: 0.0).cgColor]
-            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-            let shadeCenter = CGPoint(x: center.x + radius * 0.15, y: center.y + radius * 0.35)
-            context.drawRadialGradient(gradient, startCenter: shadeCenter, startRadius: 0.0, endCenter: shadeCenter, endRadius: radius * 0.85, options: [])
-        }
-        // Soft highlight, upper left.
-        do {
-            var locations: [CGFloat] = [0.0, 1.0]
-            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.6).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
-            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-            context.saveGState()
-            context.translateBy(x: center.x - radius * 0.4, y: center.y - radius * 0.45)
-            context.rotate(by: -.pi * 0.2)
-            context.scaleBy(x: 1.0, y: 0.55)
-            context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: radius * 0.36, options: [])
-            context.restoreGState()
-        }
-        context.restoreGState()
-    })
-}()
-
-/// Mechagram: the soft light rim drawn around the avatar when gifts are pinned.
-private var avatarRimImage: UIImage? = {
-    return generateImage(CGSize(width: 220.0, height: 220.0), rotatedContext: { size, context in
-        context.clear(CGRect(origin: .zero, size: size))
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
-        // The avatar fills the inner 200pt; the rim sits on its edge with a glow outside.
-        let radius: CGFloat = 100.0
-        do {
-            var locations: [CGFloat] = [0.0, 0.5, 1.0]
-            let colors: [CGColor] = [UIColor(white: 1.0, alpha: 0.0).cgColor, UIColor(white: 1.0, alpha: 0.28).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
-            let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-            context.drawRadialGradient(gradient, startCenter: center, startRadius: radius - 6.0, endCenter: center, endRadius: radius + 10.0, options: [])
-        }
-        context.saveGState()
-        context.setLineWidth(4.0)
-        context.addEllipse(in: CGRect(x: center.x - radius + 1.0, y: center.y - radius + 1.0, width: radius * 2.0 - 2.0, height: radius * 2.0 - 2.0))
-        context.replacePathWithStrokedPath()
-        context.clip()
-        var locations: [CGFloat] = [0.0, 0.55, 1.0]
-        let colors: [CGColor] = [UIColor(white: 1.0, alpha: 1.0).cgColor, UIColor(white: 1.0, alpha: 0.35).cgColor, UIColor(white: 1.0, alpha: 0.9).cgColor]
-        let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-        context.drawLinearGradient(gradient, start: CGPoint(x: center.x - radius, y: center.y - radius), end: CGPoint(x: center.x + radius, y: center.y + radius), options: [])
-        context.restoreGState()
     })
 }()
 
@@ -786,8 +550,6 @@ private class GiftIconLayer: SimpleLayer {
     }
     
     let shadowLayer = SimpleLayer()
-    /// Mechagram: the glass bubble each pinned gift floats in.
-    let bubbleLayer = SimpleLayer()
     let starsLayer = StarsEffectLayer()
     let animationLayer: InlineStickerItemLayer
     
@@ -851,10 +613,7 @@ private class GiftIconLayer: SimpleLayer {
         self.starsLayer.frame = starsFrame
         self.starsLayer.update(color: glowing ? .white : color, size: starsFrame.size)
         
-        self.bubbleLayer.contents = giftBubbleImage?.cgImage
-
         self.addSublayer(self.shadowLayer)
-        self.addSublayer(self.bubbleLayer)
         self.addSublayer(self.starsLayer)
         self.addSublayer(self.animationLayer)
     }
@@ -915,10 +674,7 @@ private class GiftIconLayer: SimpleLayer {
         self.starsLayer.frame = starsFrame
         self.starsLayer.update(color: glowing ? .white : color, size: starsFrame.size)
         
-        self.bubbleLayer.contents = giftBubbleImage?.cgImage
-
         self.addSublayer(self.shadowLayer)
-        self.addSublayer(self.bubbleLayer)
         self.addSublayer(self.starsLayer)
         self.addSublayer(self.animationLayer)
     }
@@ -929,8 +685,6 @@ private class GiftIconLayer: SimpleLayer {
     
     override func layoutSublayers() {
         self.shadowLayer.frame = CGRect(origin: .zero, size: self.bounds.size).insetBy(dx: -8.0, dy: -8.0)
-        let bubbleInset = floor(self.bounds.width * 0.3)
-        self.bubbleLayer.frame = CGRect(origin: .zero, size: self.bounds.size).insetBy(dx: -bubbleInset, dy: -bubbleInset)
         self.animationLayer.bounds = CGRect(origin: .zero, size: self.bounds.size)
         self.animationLayer.position = CGPoint(x: self.bounds.width / 2.0, y: self.bounds.height / 2.0)
     }
@@ -976,23 +730,6 @@ private class GiftIconLayer: SimpleLayer {
             self.animationLayer.add(wiggleAnimation, forKey: "wiggle")
         }
         
-        // The bubble's skin wobbles slowly, like a real soap bubble.
-        if self.bubbleLayer.animation(forKey: "wobble") == nil {
-            let wobble = CAKeyframeAnimation(keyPath: "transform")
-            wobble.values = [
-                NSValue(caTransform3D: CATransform3DIdentity),
-                NSValue(caTransform3D: CATransform3DMakeScale(1.045, 0.96, 1.0)),
-                NSValue(caTransform3D: CATransform3DMakeScale(0.965, 1.04, 1.0)),
-                NSValue(caTransform3D: CATransform3DIdentity)
-            ]
-            wobble.keyTimes = [0.0, 0.33, 0.66, 1.0]
-            wobble.calculationMode = .cubic
-            wobble.duration = TimeInterval.random(in: 2.4 ..< 3.2)
-            wobble.repeatCount = .infinity
-            wobble.beginTime = beginTime
-            self.bubbleLayer.add(wobble, forKey: "wobble")
-        }
-
         if self.shadowLayer.animation(forKey: "glow") == nil {
             let glowDuration = TimeInterval.random(in: 2.0 ..< 3.0)
             
@@ -1006,18 +743,6 @@ private class GiftIconLayer: SimpleLayer {
             glowAnimation.beginTime = beginTime
             self.shadowLayer.add(glowAnimation, forKey: "glow")
         }
-    }
-}
-
-/// Lets the bubble pan begin only on a gift, so header scrolling is untouched.
-private final class GiftBubblePanDelegate: NSObject, UIGestureRecognizerDelegate {
-    var shouldBegin: ((CGPoint) -> Bool)?
-
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let view = gestureRecognizer.view else {
-            return false
-        }
-        return self.shouldBegin?(gestureRecognizer.location(in: view)) ?? false
     }
 }
 

@@ -15,12 +15,13 @@ import AlertComponent
 import WalletContext
 import WalletSendScreen
 import PeerInfoData
+import ChatListUI
 
 extension PeerInfoScreenNode {
-    /// Opens the Mechagram Shield Mini App (@MechaShield_bot): "r<userId>" is the
-    /// report form for that user, "mod" is the moderators' panel.
+    /// Opens Mechagram Shield's native screens: "r<userId>" is the report form for that user,
+    /// "mod" is the moderators' panel.
     func openMechagramShield(startParam: String) {
-        self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: "https://t.me/MechaShield_bot/app?startapp=\(startParam)", forceExternal: false, presentationData: self.presentationData, navigationController: self.controller?.navigationController as? NavigationController, dismissInput: {})
+        mechagramOpenShield(context: self.context, startParam: startParam, navigationController: self.controller?.navigationController as? NavigationController)
     }
 
     func performButtonAction(key: PeerInfoHeaderButtonKey, buttonNode: PeerInfoHeaderButtonNode?, gesture: ContextGesture?) {
@@ -878,7 +879,9 @@ extension PeerInfoScreenNode {
                         })))
                     }
                     
-                    if peerInfoCanReportUser(user, accountPeerId: strongSelf.context.account.peerId) {
+                    // Mechagram Shield's own report item (below) replaces Telegram's for ordinary users.
+                    let mechagramReports = strongSelf.peerId.namespace == Namespaces.Peer.CloudUser && user.botInfo == nil && !user.flags.contains(.isSupport) && strongSelf.peerId != strongSelf.context.account.peerId
+                    if peerInfoCanReportUser(user, accountPeerId: strongSelf.context.account.peerId) && !mechagramReports {
                         // On a secret chat's profile this reports the user: the secret chat itself cannot be reported.
                         items.append(strongSelf.reportContextMenuItem())
                     }
@@ -920,7 +923,7 @@ extension PeerInfoScreenNode {
                         }
                     }
                     
-                    if strongSelf.peerId.namespace == Namespaces.Peer.CloudUser && user.botInfo == nil && !user.flags.contains(.isSupport) && strongSelf.peerId != strongSelf.context.account.peerId {
+                    if mechagramReports {
                         // Mechagram Shield: reports on users go to Mechagram moderators.
                         items.append(.action(ContextMenuActionItem(text: "Пожаловаться", textColor: .destructive, icon: { theme in
                             generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Report"), color: theme.contextMenu.destructiveColor)
