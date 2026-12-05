@@ -50,10 +50,19 @@ jobs:
           python3 build-system/Make/Make.py --overrideXcodeVersion build --continueOnError \
             --configurationPath=build-system/mechagram-device.json \
             --xcodeManagedCodesigning \
-            --configuration=release_arm64 --buildNumber="$GITHUB_RUN_NUMBER"
+            --configuration=release_arm64 --buildNumber="$GITHUB_RUN_NUMBER" --generateDsym
       - uses: actions/upload-artifact@v4
         with:
           name: mechagram-ios-ipa
           path: bazel-out/**/Telegram/Telegram.ipa
           if-no-files-found: error
+      # Symbols for crash reports from devices (the release binaries are stripped).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mechagram-ios-dsyms
+          path: |
+            bazel-out/**/Telegram/*.dSYM
+            bazel-out/**/*Framework.framework.dSYM
+          if-no-files-found: warn
+          retention-days: 30
 
