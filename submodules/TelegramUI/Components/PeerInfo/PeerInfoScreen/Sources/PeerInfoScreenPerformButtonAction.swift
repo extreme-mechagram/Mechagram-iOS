@@ -17,6 +17,12 @@ import WalletSendScreen
 import PeerInfoData
 
 extension PeerInfoScreenNode {
+    /// Opens the Mechagram Shield Mini App (@MechaShield_bot): "r<userId>" is the
+    /// report form for that user, "mod" is the moderators' panel.
+    func openMechagramShield(startParam: String) {
+        self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: "https://t.me/MechaShield_bot/app?startapp=\(startParam)", forceExternal: false, presentationData: self.presentationData, navigationController: self.controller?.navigationController as? NavigationController, dismissInput: {})
+    }
+
     func performButtonAction(key: PeerInfoHeaderButtonKey, buttonNode: PeerInfoHeaderButtonNode?, gesture: ContextGesture?) {
         guard let controller = self.controller else {
             return
@@ -914,8 +920,21 @@ extension PeerInfoScreenNode {
                         }
                     }
                     
+                    if strongSelf.peerId.namespace == Namespaces.Peer.CloudUser && user.botInfo == nil && !user.flags.contains(.isSupport) && strongSelf.peerId != strongSelf.context.account.peerId {
+                        // Mechagram Shield: reports on users go to Mechagram moderators.
+                        items.append(.action(ContextMenuActionItem(text: "Пожаловаться", textColor: .destructive, icon: { theme in
+                            generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Report"), color: theme.contextMenu.destructiveColor)
+                        }, action: { [weak self] _, f in
+                            f(.dismissWithoutContent)
+                            guard let self else {
+                                return
+                            }
+                            self.openMechagramShield(startParam: "r\(self.peerId.id._internalGetInt64Value())")
+                        })))
+                    }
+
                     let finalItemsCount = items.count
-                    
+
                     if finalItemsCount > itemsCount {
                         items.insert(.separator, at: itemsCount)
                     }

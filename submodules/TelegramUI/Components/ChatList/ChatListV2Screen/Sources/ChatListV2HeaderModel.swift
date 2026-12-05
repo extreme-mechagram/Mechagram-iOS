@@ -42,6 +42,8 @@ final class ChatListV2HeaderModel {
     var rightButton: NavigationBarComponent.Button?
     var proxyButton: NavigationBarComponent.Button?
     var storyButton: NavigationBarComponent.Button?
+    /// Mechagram Shield: the moderators' panel, shown to moderators only.
+    var shieldButton: NavigationBarComponent.Button?
     private(set) var toolbar: Toolbar?
 
     var rightButtons: [NavigationBarComponent.Button] {
@@ -57,6 +59,9 @@ final class ChatListV2HeaderModel {
         #endif
         if let proxyButton = self.proxyButton {
             result.append(proxyButton)
+        }
+        if let shieldButton = self.shieldButton {
+            result.append(shieldButton)
         }
         return result
     }
@@ -654,6 +659,7 @@ final class ChatListV2HeaderModel {
                 self.rightButton = nil
                 self.storyButton = nil
                 self.proxyButton = nil
+                self.shieldButton = nil
             }
             let title = !stateAndFilterId.state.selectedPeerIds.isEmpty ? presentationData.strings.ChatList_SelectedChats(Int32(stateAndFilterId.state.selectedPeerIds.count)) : defaultTitle
             
@@ -670,6 +676,7 @@ final class ChatListV2HeaderModel {
                 self.rightButton = nil
                 self.storyButton = nil
                 self.proxyButton = nil
+                self.shieldButton = nil
             }
             self.leftButton = NavigationBarComponent.Button(id: "done",
                 content: .text(title: presentationData.strings.Common_Done, isBold: true),
@@ -760,6 +767,10 @@ final class ChatListV2HeaderModel {
                 } else {
                     self.storyButton = nil
                 }
+                
+                self.shieldButton = mechagramShieldHeaderButton(context: self.context, navigationController: { [weak self] in
+                    return self?.screen?.navigationController as? NavigationController
+                })
             } else {
                 let screen = self.screen
                 self.rightButton = NavigationBarComponent.Button(id: "more",
