@@ -3173,10 +3173,16 @@ private final class WalletScreenComponent: Component {
             }
             let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
             |> deliverOnMainQueue).start(next: { [weak controller] peer in
-                guard let peer, let profile = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .gifts, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
+                guard let peer else {
                     return
                 }
-                controller?.push(profile)
+                // makePeerInfoController is async since Telegram iOS 13.5.
+                Task { @MainActor [weak controller] in
+                    guard let profile = await context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .gifts, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
+                        return
+                    }
+                    controller?.push(profile)
+                }
             })
         }
 
