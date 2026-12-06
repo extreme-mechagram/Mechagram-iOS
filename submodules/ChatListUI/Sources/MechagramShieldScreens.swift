@@ -730,7 +730,7 @@ private final class MechagramShieldReportController: ShieldTableController, UIIm
 // MARK: - Moderators' panel
 
 private final class MechagramShieldPanelController: ShieldTableController {
-    private var tab = "new"
+    private var currentTab = "new"
     private var role = "user"
     private var counts: [String: Any] = [:]
     private var loadToken = 0
@@ -775,14 +775,14 @@ private final class MechagramShieldPanelController: ShieldTableController {
             }
             self.segmented.insertSegment(withTitle: title, at: index, animated: false)
         }
-        self.segmented.selectedSegmentIndex = self.tabKeys.firstIndex(of: self.tab) ?? 0
+        self.segmented.selectedSegmentIndex = self.tabKeys.firstIndex(of: self.currentTab) ?? 0
         self.segmented.sizeToFit()
     }
 
     @objc private func tabChanged() {
         let keys = self.tabKeys
         if self.segmented.selectedSegmentIndex >= 0 && self.segmented.selectedSegmentIndex < keys.count {
-            self.tab = keys[self.segmented.selectedSegmentIndex]
+            self.currentTab = keys[self.segmented.selectedSegmentIndex]
             self.setSections([])
             self.reload()
         }
@@ -802,8 +802,8 @@ private final class MechagramShieldPanelController: ShieldTableController {
             if let me {
                 self.role = shieldString(me["role"])
                 self.counts = me["counts"] as? [String: Any] ?? [:]
-                if !self.tabKeys.contains(self.tab) {
-                    self.tab = "new"
+                if !self.tabKeys.contains(self.currentTab) {
+                    self.currentTab = "new"
                 }
                 self.updateTabs()
             }
@@ -815,7 +815,7 @@ private final class MechagramShieldPanelController: ShieldTableController {
                 self.finish(error: "Панель доступна только модераторам")
                 return
             }
-            let path = self.tab == "logs" ? "logs" : "reports?status=\(self.tab)"
+            let path = self.currentTab == "logs" ? "logs" : "reports?status=\(self.currentTab)"
             MechagramShieldAPI.json(context: self.context, path: path, completion: { [weak self] json, error in
                 guard let self, token == self.loadToken else {
                     return
@@ -824,7 +824,7 @@ private final class MechagramShieldPanelController: ShieldTableController {
                     self.finish(error: error)
                 } else if let json {
                     self.refreshControl?.endRefreshing()
-                    if self.tab == "logs" {
+                    if self.currentTab == "logs" {
                         self.showLogs(json)
                     } else {
                         self.showReports(json["reports"] as? [[String: Any]] ?? [])
@@ -841,7 +841,7 @@ private final class MechagramShieldPanelController: ShieldTableController {
 
     private func showReports(_ reports: [[String: Any]]) {
         if reports.isEmpty {
-            let empty = self.tab == "new" ? "Новых жалоб нет" : self.tab == "work" ? "В работе ничего нет" : "Закрытых жалоб пока нет"
+            let empty = self.currentTab == "new" ? "Новых жалоб нет" : self.currentTab == "work" ? "В работе ничего нет" : "Закрытых жалоб пока нет"
             self.setSections([ShieldSection(footer: empty)])
             return
         }
