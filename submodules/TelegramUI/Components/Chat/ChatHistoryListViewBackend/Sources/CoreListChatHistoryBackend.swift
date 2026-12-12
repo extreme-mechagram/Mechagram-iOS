@@ -1160,6 +1160,14 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
                 let stableVersion = self.nextStableVersion
                 self.nextStableVersion += 1
                 let entry = CoreListEntryItem(stableId: insert.stableId, stableVersion: stableVersion, listItem: insert.item, backend: self, leftInset: self.currentInsets.left, rightInset: self.currentInsets.right)
+                // Mechagram: the insert's stable id can still name a row — its delete carried an index that
+                // was stale against `self.entries` (a transaction built from the view a newer one replaced),
+                // so the remove above took a different row or none. Inserting anyway makes the id name two
+                // rows, which CoreList's applyChanges traps on (preconditionFailure, the iOS crash in
+                // CoreVirtualListView). The insert is the newer content, so the old row goes.
+                if let existing = updated.firstIndex(where: { $0.stableId == insert.stableId }) {
+                    updated.remove(at: existing)
+                }
                 let clamped = min(max(insert.index, 0), updated.count)
                 updated.insert(entry, at: clamped)
             }
@@ -1181,6 +1189,14 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
                 self.nextStableVersion += 1
                 updated[index] = CoreListEntryItem(stableId: update.stableId, stableVersion: stableVersion, listItem: update.item, backend: self, leftInset: self.currentInsets.left, rightInset: self.currentInsets.right)
                 updatedRowIndices.append((index, update.resizeAnchor))
+            }
+            // Mechagram: last guard before CoreList, which traps on a repeated identity. Whatever path
+            // produced one, a duplicated row is dropped (first occurrence kept) instead of killing the app.
+            var seenStableIds = Set<UInt64>(minimumCapacity: updated.count)
+            if updated.contains(where: { !seenStableIds.insert($0.stableId).inserted }) {
+                var unique = Set<UInt64>(minimumCapacity: updated.count)
+                updated = updated.filter { unique.insert($0.stableId).inserted }
+                updatedRowIndices = updatedRowIndices.filter { $0.index < updated.count }
             }
             // Neighbors are a function of final adjacency, so they are computed once the array has
             // settled rather than per-operation. Same index bases as ListView.neighbors(at:) — the
