@@ -656,6 +656,20 @@ extension PeerInfoScreenNode {
                         }
                     }
 
+                    if isStarsTransferAvailable(context: strongSelf.context), strongSelf.peerId.namespace == Namespaces.Peer.CloudUser, user.id != strongSelf.context.account.peerId, !user.isDeleted, user.botInfo == nil, !user.flags.contains(.isSupport) {
+                        items.append(.action(ContextMenuActionItem(text: "Перевести звёзды", icon: { theme in
+                            generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Gift"), color: theme.contextMenu.primaryColor)
+                        }, action: { [weak self] _, f in
+                            f(.dismissWithoutContent)
+
+                            guard let self, let peer = self.data?.peer else {
+                                return
+                            }
+                            let sheet = StarsTransferSheetController(context: self.context, peerId: peer.id, peerName: peer.compactDisplayTitle)
+                            self.context.sharedContext.applicationBindings.presentNativeController(sheet)
+                        })))
+                    }
+
                     if WalletConfiguration.with(appConfiguration: strongSelf.context.currentAppConfiguration.with { $0 }).isAvailable, strongSelf.peerId.namespace == Namespaces.Peer.CloudUser, user.id != strongSelf.context.account.peerId, !user.isDeleted, user.botInfo == nil, !user.flags.contains(.isSupport) {
                         items.append(.action(ContextMenuActionItem(text: presentationData.strings.Wallet_SendMoney, icon: { theme in
                             generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Ton"), color: theme.contextMenu.primaryColor)

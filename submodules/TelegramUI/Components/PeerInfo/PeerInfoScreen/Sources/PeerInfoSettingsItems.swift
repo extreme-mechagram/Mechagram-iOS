@@ -14,6 +14,7 @@ import TelegramStringFormatting
 import PeerNameColorItem
 import WalletContext
 import NewsFeedSupport
+import TelegramUIPreferences
 import PeerInfoData
 
 enum SettingsSection: Int, CaseIterable {
@@ -279,6 +280,26 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 3, text: presentationData.strings.Settings_Appearance, icon: PresentationResourcesSettings.appearance, action: {
         interaction.openSettings(.appearance)
     }))
+    
+    if isStarsTransferAvailable(context: context) {
+        let restartNotice: () -> Void = {
+            let alert = UIAlertController(title: "Перезапустите приложение", message: "Изменение применится после перезапуска.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Ок", style: .default, handler: nil))
+            context.sharedContext.applicationBindings.presentNativeController(alert)
+        }
+        items[.advanced]!.append(PeerInfoScreenSwitchItem(id: 20, text: "Новости", value: !UserDefaults.standard.bool(forKey: newsFeedDisabledDefaultsKey), toggled: { value in
+            UserDefaults.standard.set(!value, forKey: newsFeedDisabledDefaultsKey)
+            restartNotice()
+        }))
+        items[.advanced]!.append(PeerInfoScreenSwitchItem(id: 21, text: "Новый интерфейс", value: !context.sharedContext.immediateExperimentalUISettings.chatListLegacy, toggled: { value in
+            let _ = updateExperimentalUISettingsInteractively(accountManager: context.sharedContext.accountManager, { settings in
+                var settings = settings
+                settings.chatListLegacy = !value
+                return settings
+            }).start()
+            restartNotice()
+        }))
+    }
     
     items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 6, label: .text(data.isPowerSavingEnabled == true ? presentationData.strings.Settings_PowerSavingOn : presentationData.strings.Settings_PowerSavingOff), text: presentationData.strings.Settings_PowerSaving, icon: PresentationResourcesSettings.powerSaving, action: {
         interaction.openSettings(.powerSaving)

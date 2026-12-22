@@ -2639,7 +2639,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             let maximumBalanceWidth = max(1.0, width - stripLeft - stripRight - 32.0)
             let titleWidth = (balanceTitle as NSString).size(withAttributes: [.font: Font.regular(12.0)]).width
             let amountWidth = (formattedBalance as NSString).size(withAttributes: [.font: Font.semibold(12.0)]).width
-            let textScale = min(1.0, max(1.0, maximumBalanceWidth - 52.0) / max(1.0, titleWidth + amountWidth))
+            // Own profile only: the Stars balance next to GRAM. Other people's Stars are private.
+            var ownStarsText = ""
+            if self.isMyProfile, isStarsTransferAvailable(context: self.context), let stars = self.context.starsContext?.currentState?.balance.value {
+                ownStarsText = "·  ⭐️ Звёзды \(stars)"
+            }
+            let starsWidth = (ownStarsText as NSString).size(withAttributes: [.font: Font.semibold(12.0)]).width
+            let textScale = min(1.0, max(1.0, maximumBalanceWidth - 52.0) / max(1.0, titleWidth + amountWidth + starsWidth))
             let amountText = tonAmountAttributedString(formattedBalance, integralFont: Font.semibold(12.0 * textScale), fractionalFont: Font.semibold(9.0 * textScale), color: primaryColor, decimalSeparator: decimalSeparator)
             let balanceSize = balance.update(
                 transition: .immediate,
@@ -2665,6 +2671,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                         AnyComponentWithIdentity(
                             id: "amount",
                             component: AnyComponent(MultilineTextComponent(text: .plain(amountText)))
+                        ),
+                        AnyComponentWithIdentity(
+                            id: "stars",
+                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: ownStarsText, font: Font.semibold(12.0 * textScale), textColor: primaryColor))))
                         ),
                         AnyComponentWithIdentity(
                             id: "arrow",

@@ -2,6 +2,7 @@ import Foundation
 import TelegramCore
 
 public let newsFeedAppConfigurationKey = "news_feed"
+public let newsFeedDisabledDefaultsKey = "mechagram.newsDisabled"
 
 /// Who may use the feed, as the app config's `news_feed` says. The server applies the same rule to every `feed.*`
 /// method: `premium` answers `PREMIUM_ACCOUNT_REQUIRED` to an account without Telegram Premium, `disabled` answers
@@ -38,6 +39,10 @@ public func newsFeedAccess(appConfiguration: AppConfiguration) -> NewsFeedAccess
 /// unknown string). `apiIsAvailable` is a parameter only so tests can pin the app-config rule in either build.
 public func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Bool, apiIsAvailable: Bool = newsFeedApiIsAvailable) -> Bool {
     guard apiIsAvailable else {
+        return false
+    }
+    // Settings > "News": the user's own switch on this device.
+    if UserDefaults.standard.bool(forKey: newsFeedDisabledDefaultsKey) {
         return false
     }
     switch newsFeedAccess(appConfiguration: appConfiguration) {
