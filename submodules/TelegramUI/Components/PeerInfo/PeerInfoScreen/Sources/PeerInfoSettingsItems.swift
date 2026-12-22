@@ -492,6 +492,12 @@ func settingsEditingItems(data: PeerInfoScreenData?, state: PeerInfoState, conte
         }))
     }
     
+    if isStarsTransferAvailable(context: context) {
+        items[.info]!.append(PeerInfoScreenDisclosureItem(id: 16, label: .text(""), text: "Изменить баннер", icon: PresentationResourcesSettings.yourColor, action: {
+            MechagramBannerEditor.present(context: context, channelId: nil)
+        }))
+    }
+    
     if case let .user(user) = data.peer {
         items[.info]!.append(PeerInfoScreenDisclosureItem(id: ItemPhoneNumber, label: .text(user.phone.flatMap({ formatPhoneNumber(context: context, number: $0) }) ?? ""), text: presentationData.strings.Settings_PhoneNumber, icon: PresentationResourcesSettings.recentCalls, action: {
             interaction.openSettings(.phoneNumber)

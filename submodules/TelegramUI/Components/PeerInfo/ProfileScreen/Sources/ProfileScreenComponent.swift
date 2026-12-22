@@ -921,6 +921,7 @@ final class ProfileScreenComponent: Component {
         /// An own bot's edit mode (slice 4b): the photo button, the disclosure rows' contents, the comments with links, the
         /// community's card.
         private var editPhotoButton: ProfileEditPhotoButton?
+        private var editBannerButton: ProfileEditPhotoButton?
         private var editRowContents: [String: ProfileInfoRowCustomContent] = [:]
         private var editLinkCommentViews: [String: ProfileCommentFooterView] = [:]
         private var editCommunityCardView: ProfileLeadingCardView?
@@ -2531,6 +2532,34 @@ final class ProfileScreenComponent: Component {
                 button.removeFromSuperview()
             }
 
+            let canEditChannelBanner: Bool
+            if session.group?.isChannel == true, case let .channel(channel) = component.data?.peer {
+                canEditChannelBanner = channel.hasPermission(.changeInfo)
+            } else {
+                canEditChannelBanner = false
+            }
+            if isStarsTransferAvailable(context: component.context) && (session.myProfile != nil || canEditChannelBanner) {
+                let button = self.editBannerButton ?? {
+                    let button = ProfileEditPhotoButton()
+                    let context = component.context
+                    let channelId = canEditChannelBanner ? component.data?.peer?.id : nil
+                    button.onTap = { [weak self] in
+                        self?.endEditing(true)
+                        MechagramBannerEditor.present(context: context, channelId: channelId)
+                    }
+                    self.pageContentView.insertSubview(button, belowSubview: self.pocketView)
+                    self.editBannerButton = button
+                    return button
+                }()
+                let buttonFrame = CGRect(x: cardMinX, y: fieldsTop, width: cardWidth, height: ProfileEditPhotoButton.height)
+                button.frame = buttonFrame
+                button.update(title: "Изменить баннер", color: cardColors.accentAction, fontSize: 17.0, size: buttonFrame.size)
+                fieldsTop = buttonFrame.maxY
+            } else if let button = self.editBannerButton {
+                self.editBannerButton = nil
+                button.removeFromSuperview()
+            }
+
             var fieldsTransition = transition
             let fieldsView: ProfileEditFieldsView
             if let current = self.editFieldsView {
@@ -3273,6 +3302,9 @@ final class ProfileScreenComponent: Component {
             if let view = self.editPhotoButton {
                 views.append(view)
             }
+            if let view = self.editBannerButton {
+                views.append(view)
+            }
             if let view = self.editCommunityCardView {
                 views.append(view)
             }
@@ -3295,6 +3327,7 @@ final class ProfileScreenComponent: Component {
             self.editLinkCommentViews = [:]
             self.editRowContents = [:]
             self.editPhotoButton = nil
+            self.editBannerButton = nil
             self.editCommunityCardView = nil
         }
 

@@ -121,6 +121,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let avatarListNode: PeerInfoAvatarListNode
     
     let backgroundBannerView: UIView
+    private let customBannerView = MechagramBannerView(frame: CGRect())
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -392,6 +393,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         self.view.addSubview(self.backgroundBannerView)
+        self.backgroundBannerView.addSubview(self.customBannerView)
+        // The header's colour and pattern are added later; the picture stays above them.
+        self.customBannerView.layer.zPosition = 1.0
         self.titleNodeContainer.addSubnode(self.titleNode)
         self.subtitleNodeContainer.addSubnode(self.subtitleNode)
         self.subtitleNodeContainer.addSubnode(self.panelSubtitleNode)
@@ -2476,6 +2480,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         navigationTransition.updateAlpha(node: self.buttonsContainerNode, alpha: backgroundBannerAlpha)
         
         let bannerInset: CGFloat = 3.0
+        self.customBannerView.setPeer(peer?.id)
+        transition.updateFrame(view: self.customBannerView, frame: CGRect(x: 0.0, y: 2000.0 - apparentBackgroundHeight, width: width + bannerInset * 2.0, height: apparentBackgroundHeight))
         let bannerFrame = CGRect(origin: CGPoint(x: -bannerInset, y: -2000.0 + apparentBackgroundHeight), size: CGSize(width: width + bannerInset * 2.0, height: 2000.0))
         
         if additive {

@@ -180,6 +180,13 @@ extension ProfilePageCore {
         }
         // A Saved sub-chat's header shows the saved peer (today's `savedMessagesPeer ?? peer`, slice 7a).
         self.headerView.update(context: context, peer: page.headerPeer, snapshot: snapshot, nameLines: nameLines, layout: layout, bandMinX: bandMinX, bandWidth: bandWidth, titleMaxWidth: titleMaxWidth, colors: colors, pills: pills, theme: theme, strings: strings, transition: transition)
+        // The banner lies right under the header's own views, over the header's colours.
+        if let container = self.headerView.superview {
+            container.insertSubview(self.bannerView, belowSubview: self.headerView)
+        }
+        self.bannerView.setPeer(snapshot.isMediaOnly ? nil : page.headerPeer?.id)
+        transition.setFrame(view: self.bannerView, frame: CGRect(x: 0.0, y: 0.0, width: availableSize.width, height: layout.contentBottom))
+        transition.setAlpha(view: self.bannerView, alpha: (self.isPhotoExpanded || self.isOverPhoto) ? 0.0 : 1.0)
         self.applyAvatarUpload()
         self.headerView.updateStoryRing(self.isEditing ? nil : self.storyRing, colors: profileStoryRingColors(context: context, theme: theme, peer: self.peer), isLoading: self.isLoadingStories, transition: transition)
         // The rest geometry the per-scroll pass reads (`applyHeaderMotion`). The island: the screen's cutout, else a

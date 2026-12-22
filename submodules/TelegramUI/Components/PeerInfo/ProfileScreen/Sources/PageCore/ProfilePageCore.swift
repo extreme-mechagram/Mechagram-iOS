@@ -9,6 +9,7 @@ import ComponentFlow
 import CoreList
 import EdgeEffect
 import PeerInfoPaneNode
+import PeerInfoCommon
 import ProfileModel
 import ProfileMotion
 import TelegramPresentationData
@@ -119,6 +120,7 @@ final class ProfilePageCore {
     /// The header's colours over a standard page (`ProfileColorExtent.header`), made by the first coloured header and
     /// kept; whether it shows now (the reveal of a chat tab's wallpaper fades it with the backdrop).
     var headerColorView: ProfileHeaderColorView?
+    let bannerView = MechagramBannerView(frame: CGRect())
     var isHeaderColorShown = false
     /// The same profile's colours and their edge, while it is coloured in its header only: the pattern's overlay and the
     /// bar's colour as they scroll away.
@@ -238,6 +240,7 @@ final class ProfilePageCore {
         self.pageScroller.contentView.addSubview(self.pageContentView)
         // On top of the page (slice 2a): the scrolled header draws over the cards and the tabs. It passes the touches that
         // are not its controls' through (`ProfileHeaderView.hitTest`).
+        self.pageScroller.contentView.addSubview(self.bannerView)
         self.pageScroller.contentView.addSubview(self.headerView)
         self.pocketView.isUserInteractionEnabled = false
         self.pocketView.alpha = 0.0

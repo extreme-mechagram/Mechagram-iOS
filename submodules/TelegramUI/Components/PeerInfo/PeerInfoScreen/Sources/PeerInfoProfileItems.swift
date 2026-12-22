@@ -17,6 +17,7 @@ import AvatarNode
 import PeerNameColorItem
 import BoostLevelIconComponent
 import PeerInfoData
+import PeerInfoCommon
 
 private let enabledPublicBioEntities: EnabledEntityTypes = [.allUrl, .mention, .hashtag]
 private let enabledPrivateBioEntities: EnabledEntityTypes = [.internalUrl, .mention, .hashtag]
@@ -1205,8 +1206,16 @@ func editingItems(data: PeerInfoScreenData?, boostStatus: ChannelBoostStatus?, s
                 let ItemCommunity = 18
                 let ItemRemoveFromCommunity = 19
                 let ItemWelcomeMessages = 20
+                let ItemBanner = 90
                 
                 let isCreator = channel.flags.contains(.isCreator)
+
+                if isStarsTransferAvailable(context: context) && channel.hasPermission(.changeInfo) {
+                    let channelId = channel.id
+                    items[.peerPublicSettings]!.append(PeerInfoScreenDisclosureItem(id: ItemBanner, label: .text(""), text: "Изменить баннер", icon: PresentationResourcesSettings.yourColor, action: {
+                        MechagramBannerEditor.present(context: context, channelId: channelId)
+                    }))
+                }
 
                 if channel.hasPermission(.changeInfo) {
                     let linkText: String
