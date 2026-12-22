@@ -26,6 +26,7 @@ public enum ProfileAction: Equatable {
     case shareContact
     case sendGift
     case sendMoney
+    case sendStars
     case translateChat
     case setAutoDelete(seconds: Int32?)
     /// The timer sheet at the current value (any peer's, slice 5b review I1).

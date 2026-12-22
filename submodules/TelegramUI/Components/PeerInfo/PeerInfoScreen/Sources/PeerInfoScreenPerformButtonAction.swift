@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Display
 import AccountContext
+import PeerInfoCommon
 import SwiftSignalKit
 import TelegramCore
 import UndoUI

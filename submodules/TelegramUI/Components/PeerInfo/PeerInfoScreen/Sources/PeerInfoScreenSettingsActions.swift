@@ -166,6 +166,9 @@ extension PeerInfoScreenNode {
             // Stars gift listings must stay fresh for the collection picker of the market.
             let _ = self.context.engine.payments.keepStarGiftsUpdated().start()
             push(GiftStoreScreen(context: self.context, peerId: self.context.account.peerId, gift: nil))
+        case .dailyQuests:
+            let navigation = UINavigationController(rootViewController: DailyQuestsViewController(context: self.context))
+            self.context.sharedContext.applicationBindings.presentNativeController(navigation)
         case .premiumGift:
             guard let controller = self.controller, !controller.presentAccountFrozenInfoIfNeeded() else {
                 return

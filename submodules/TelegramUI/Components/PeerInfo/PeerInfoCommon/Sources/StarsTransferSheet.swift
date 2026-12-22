@@ -9,7 +9,7 @@ private func starsTransferConfigValue(_ context: AccountContext, _ key: String) 
     return context.currentAppConfiguration.with { $0 }.data?[key]
 }
 
-func isStarsTransferAvailable(context: AccountContext) -> Bool {
+public func isStarsTransferAvailable(context: AccountContext) -> Bool {
     return (starsTransferConfigValue(context, "stars_transfer_enabled") as? Bool) == true
 }
 
@@ -21,7 +21,7 @@ private func starsTransferNumber(_ context: AccountContext, _ key: String, _ fal
 }
 
 /// Sheet that sends Stars from the own balance to another user. The server checks every rule again.
-final class StarsTransferSheetController: UIViewController, UITextFieldDelegate {
+public final class StarsTransferSheetController: UIViewController, UITextFieldDelegate {
     private let context: AccountContext
     private let peerId: EnginePeer.Id
     private let peerName: String
@@ -42,7 +42,7 @@ final class StarsTransferSheetController: UIViewController, UITextFieldDelegate 
     private var balanceDisposable: Disposable?
     private let paymentDisposable = MetaDisposable()
 
-    init(context: AccountContext, peerId: EnginePeer.Id, peerName: String) {
+    public init(context: AccountContext, peerId: EnginePeer.Id, peerName: String) {
         self.context = context
         self.peerId = peerId
         self.peerName = peerName
@@ -60,7 +60,7 @@ final class StarsTransferSheetController: UIViewController, UITextFieldDelegate 
         }
     }
 
-    required init?(coder: NSCoder) {
+    public required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -69,7 +69,7 @@ final class StarsTransferSheetController: UIViewController, UITextFieldDelegate 
         self.paymentDisposable.dispose()
     }
 
-    override func viewDidLoad() {
+    override public func viewDidLoad() {
         super.viewDidLoad()
 
         let list = self.theme.list
@@ -206,7 +206,7 @@ final class StarsTransferSheetController: UIViewController, UITextFieldDelegate 
         self.sendButton.alpha = enabled ? 1.0 : 0.5
     }
 
-    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+    public func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
         let updated = ((textField.text ?? "") as NSString).replacingCharacters(in: range, with: string)
         return updated.count <= 7 && updated.allSatisfy({ $0.isASCII && $0.isNumber })
     }

@@ -5,6 +5,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramStringFormatting
 import AccountContext
+import PeerInfoCommon
 import WalletSendScreen
 import ProfileModel
 
@@ -22,6 +23,8 @@ final class ProfileGiftHandler: ProfileActionHandler {
             self.openGiftOptions()
         case .sendMoney:
             self.openSendMoney()
+        case .sendStars:
+            self.openSendStars()
         default:
             return false
         }
@@ -53,6 +56,15 @@ final class ProfileGiftHandler: ProfileActionHandler {
 
     /// The wallet's send screen for the user (offered only with a wallet context); a sent transfer opens the chat at its
     /// end.
+    private func openSendStars() {
+        let environment = self.environment
+        guard let peer = environment.userPeer else {
+            return
+        }
+        let sheet = StarsTransferSheetController(context: environment.context, peerId: peer.id, peerName: peer.compactDisplayTitle)
+        environment.context.sharedContext.applicationBindings.presentNativeController(sheet)
+    }
+
     private func openSendMoney() {
         let environment = self.environment
         let context = environment.context

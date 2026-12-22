@@ -100,12 +100,15 @@ private enum ThemeSettingsControllerSection: Int32 {
     case powerSaving
     case other
     case winter
+    case mechagram
 }
 
 // Mechagram winter look. The keys are shared with TelegramPresentationData
 // (icons) and TelegramUI (snow overlay) through UserDefaults.
 private let mechagramWinterSnowKey = "mechagram.winter.snow"
 private let mechagramWinterChangedNotification = Notification.Name("MechagramWinterSettingsChanged")
+// Shared with NewsFeedSupport.
+private let mechagramNewsDisabledKey = "mechagram.newsDisabled"
 
 public enum ThemeSettingsEntryTag: ItemListItemTag {
     case fontSize
@@ -154,6 +157,10 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
     case winterIcons(PresentationTheme, String, Bool)
     case winterSnow(PresentationTheme, String, Bool)
     case winterInfo(PresentationTheme, String)
+    case mechagramHeader(PresentationTheme, String)
+    case mechagramNews(PresentationTheme, String, Bool)
+    case mechagramNewInterface(PresentationTheme, String, Bool)
+    case mechagramInfo(PresentationTheme, String)
 
     var section: ItemListSectionId {
         switch self {
@@ -171,6 +178,8 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 return ThemeSettingsControllerSection.other.rawValue
             case .winterHeader, .winterIcons, .winterSnow, .winterInfo:
                 return ThemeSettingsControllerSection.winter.rawValue
+            case .mechagramHeader, .mechagramNews, .mechagramNewInterface, .mechagramInfo:
+                return ThemeSettingsControllerSection.mechagram.rawValue
         }
     }
     
@@ -222,6 +231,14 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
             return 21
         case .winterInfo:
             return 22
+        case .mechagramHeader:
+            return 23
+        case .mechagramNews:
+            return 24
+        case .mechagramNewInterface:
+            return 25
+        case .mechagramInfo:
+            return 26
         }
     }
     
@@ -365,6 +382,30 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 } else {
                     return false
                 }
+            case let .mechagramHeader(lhsTheme, lhsText):
+                if case let .mechagramHeader(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                    return true
+                } else {
+                    return false
+                }
+            case let .mechagramNews(lhsTheme, lhsTitle, lhsValue):
+                if case let .mechagramNews(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .mechagramNewInterface(lhsTheme, lhsTitle, lhsValue):
+                if case let .mechagramNewInterface(rhsTheme, rhsTitle, rhsValue) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .mechagramInfo(lhsTheme, lhsText):
+                if case let .mechagramInfo(rhsTheme, rhsText) = rhs, lhsTheme === rhsTheme, lhsText == rhsText {
+                    return true
+                } else {
+                    return false
+                }
         }
     }
     
@@ -469,6 +510,22 @@ private enum ThemeSettingsControllerEntry: ItemListNodeEntry {
                 })
             case let .winterInfo(_, text):
                 return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+            case let .mechagramHeader(_, text):
+                return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+            case let .mechagramNews(_, title, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                    UserDefaults.standard.set(!value, forKey: mechagramNewsDisabledKey)
+                })
+            case let .mechagramNewInterface(_, title, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                    let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.context.sharedContext.accountManager, { settings in
+                        var settings = settings
+                        settings.profileV2 = value
+                        return settings
+                    }).start()
+                })
+            case let .mechagramInfo(_, text):
+                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
     }
 }
@@ -487,7 +544,8 @@ private func themeSettingsControllerEntries(
     animatedEmojiStickers: [String: [StickerPackItem]],
     accountPeer: EnginePeer?,
     nameColors: PeerNameColors,
-    showsBubbleModeSwitch: Bool
+    showsBubbleModeSwitch: Bool,
+    mechagramOptions: (news: Bool, newInterface: Bool)?
 ) -> [ThemeSettingsControllerEntry] {
     var entries: [ThemeSettingsControllerEntry] = []
     
@@ -581,6 +639,13 @@ private func themeSettingsControllerEntries(
     entries.append(.winterIcons(presentationData.theme, "Зимние иконки", mechagramWinterIconsEnabled()))
     entries.append(.winterSnow(presentationData.theme, "Снег", UserDefaults.standard.bool(forKey: mechagramWinterSnowKey)))
     entries.append(.winterInfo(presentationData.theme, "Снег идёт поверх всего приложения и не мешает нажатиям. Зимние иконки настроек меняются после перезапуска приложения."))
+
+    if let mechagramOptions {
+        entries.append(.mechagramHeader(presentationData.theme, "МЕХАГРАМ"))
+        entries.append(.mechagramNews(presentationData.theme, "Новости", mechagramOptions.news))
+        entries.append(.mechagramNewInterface(presentationData.theme, "Новый интерфейс", mechagramOptions.newInterface))
+        entries.append(.mechagramInfo(presentationData.theme, "Новый интерфейс меняет вид профиля. Новости включаются и выключаются после перезапуска приложения."))
+    }
 
     return entries
 }
@@ -1251,7 +1316,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         let showsBubbleModeSwitch = showsBubbleFreeModeSetting(isBubbleFreeModeAvailable: isBubbleFreeModeAvailable(appConfiguration: context.currentAppConfiguration.with { $0 }), isInUse: !bubbleMode)
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.Appearance_Title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: themeSettingsControllerEntries(presentationData: presentationData, presentationThemeSettings: settings, chatSettings: chatSettings, mediaSettings: mediaSettings, themeReference: themeReference, availableThemes: availableThemes, availableAppIcons: availableAppIcons, currentAppIconName: currentAppIconName, isPremium: isPremium, chatThemes: chatThemes, animatedEmojiStickers: animatedEmojiStickers, accountPeer: accountPeer, nameColors: context.peerNameColors, showsBubbleModeSwitch: showsBubbleModeSwitch), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: bubbleModeChanged)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: themeSettingsControllerEntries(presentationData: presentationData, presentationThemeSettings: settings, chatSettings: chatSettings, mediaSettings: mediaSettings, themeReference: themeReference, availableThemes: availableThemes, availableAppIcons: availableAppIcons, currentAppIconName: currentAppIconName, isPremium: isPremium, chatThemes: chatThemes, animatedEmojiStickers: animatedEmojiStickers, accountPeer: accountPeer, nameColors: context.peerNameColors, showsBubbleModeSwitch: showsBubbleModeSwitch, mechagramOptions: (context.currentAppConfiguration.with { $0 }.data?["stars_transfer_enabled"] as? Bool) == true ? (news: !UserDefaults.standard.bool(forKey: mechagramNewsDisabledKey), newInterface: context.sharedContext.immediateExperimentalUISettings.profileV2) : nil), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: bubbleModeChanged)
         
         return (controllerState, (listState, arguments))
     }

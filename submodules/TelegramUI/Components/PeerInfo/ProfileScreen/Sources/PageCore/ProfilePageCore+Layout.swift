@@ -6,6 +6,7 @@ import TelegramCore
 import TelegramPresentationData
 import TelegramStringFormatting
 import AccountContext
+import PeerInfoCommon
 import CoreList
 import ProfileModel
 import ProfileMotion
@@ -106,7 +107,11 @@ extension ProfilePageCore {
             input.statusBadgeSize = ProfileHeaderPillView.measure(ProfileHeaderView.statusBadgeText(title, color: .white), style: ProfileHeaderPillView.statusBadgeStyle)
         }
         var balanceAmount: String?
-        let balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
+        var balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Own profile only: the Stars balance next to GRAM. Other people's Stars are private.
+        if snapshot.isMyProfile, isStarsTransferAvailable(context: context), let stars = context.starsContext?.currentState?.balance.value {
+            balanceTitle = "⭐️ \(stars)  ·  \(balanceTitle)"
+        }
         if profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano), let balance = snapshot.walletBalanceNano {
             let amount = formatTonAmountText(balance, dateTimeFormat: dateTimeFormat, maxDecimalPositions: 2)
             balanceAmount = amount

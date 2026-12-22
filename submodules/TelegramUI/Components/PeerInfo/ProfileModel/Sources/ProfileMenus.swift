@@ -24,6 +24,7 @@ public enum ProfileMenuItemKind: Equatable {
     case shareContact
     case sendGift
     case sendMoney
+    case sendStars
     case translate
     case autoDelete(current: Int32?)
     case autoDeleteInterval(Int32)
@@ -269,6 +270,7 @@ public struct ProfileMoreMenuInput: Equatable {
     public var giftsDisallowed: Bool
     /// The wallet is configured and the account has a wallet context.
     public var walletAvailable: Bool
+    public var starsAvailable: Bool = false
     /// The chat's translation can be turned on: chats are translatable and the peer's translation is hidden.
     public var canTranslateChat: Bool
     public var autoDeleteSeconds: Int32?
@@ -379,6 +381,9 @@ public func profileUserMoreMenu(_ input: ProfileMoreMenuInput) -> [ProfileMenuEn
     }
     if !isBot && !input.isSecretChat && !input.isDeleted && !input.isSupport && !input.giftsDisallowed {
         leading.append(entry(.sendGift, .sendGift))
+    }
+    if !isBot && input.starsAvailable && !input.isSecretChat && !input.isDeleted && !input.isSupport {
+        leading.append(entry(.sendStars, .sendStars))
     }
     if !isBot && input.walletAvailable && !input.isSecretChat && !input.isDeleted && !input.isSupport {
         leading.append(entry(.sendMoney, .sendMoney))

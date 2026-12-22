@@ -109,6 +109,8 @@ func profileMenuItemAppearance(_ item: ProfileMenuItem, strings: PresentationStr
         return ProfileMenuItemAppearance(text: strings.Profile_SendGift, icon: contextIcon("Gift"))
     case .sendMoney:
         return ProfileMenuItemAppearance(text: strings.Wallet_SendMoney, icon: contextIcon("Ton"))
+    case .sendStars:
+        return ProfileMenuItemAppearance(text: "Перевести звёзды", icon: contextIcon("Gift"))
     case .translate:
         return ProfileMenuItemAppearance(text: strings.Conversation_ContextMenuTranslate, icon: contextIcon("Translate"))
     case .translateBio:

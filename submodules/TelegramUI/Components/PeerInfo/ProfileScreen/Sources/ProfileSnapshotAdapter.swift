@@ -4,6 +4,7 @@ import TelegramCore
 import TelegramPresentationData
 import TelegramStringFormatting
 import AccountContext
+import PeerInfoCommon
 import PhoneNumberFormat
 import PeerInfoData
 import TranslateUI
@@ -235,6 +236,7 @@ extension ProfileSnapshot {
         self.hasVerification = cachedUserData?.verification != nil
         self.isHiddenStatus = data.status?.isHiddenStatus ?? false
         self.walletBalanceNano = cachedUserData?.walletCard?.balance
+        self.moreMenu.starsAvailable = user.id != context.account.peerId && user.botInfo == nil && isStarsTransferAvailable(context: context)
         self.isSuspiciousPeer = cachedUserData?.isSuspiciousPeer ?? false
         self.hasHiddenCommunityPrefix = hasHiddenCommunityPrefix
         self.emojiStatusFileId = badges.emojiStatusFileId
