@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Display
 import AccountContext
+import GiftStoreScreen
 import SwiftSignalKit
 import TelegramCore
 import SettingsUI
@@ -161,6 +162,10 @@ extension PeerInfoScreenNode {
         case .premium:
             let controller = self.context.sharedContext.makePremiumIntroController(context: self.context, source: .settings, forceDark: false, dismissed: nil)
             self.controller?.push(controller)
+        case .giftMarket:
+            // Stars gift listings must stay fresh for the collection picker of the market.
+            let _ = self.context.engine.payments.keepStarGiftsUpdated().start()
+            push(GiftStoreScreen(context: self.context, peerId: self.context.account.peerId, gift: nil))
         case .premiumGift:
             guard let controller = self.controller, !controller.presentAccountFrozenInfoIfNeeded() else {
                 return

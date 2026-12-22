@@ -48,7 +48,7 @@ public final class GiftStoreContentComponent: Component {
     let navigationHeight: CGFloat
     let overNavigationContainer: UIView
     let peerId: EnginePeer.Id
-    let gift: StarGift.Gift
+    let gift: StarGift.Gift?
     let isPlain: Bool
     let confirmPurchaseImmediately: Bool
     let starsTopUpOptions: Signal<[StarsTopUpOption]?, NoError>?
@@ -67,7 +67,7 @@ public final class GiftStoreContentComponent: Component {
         navigationHeight: CGFloat,
         overNavigationContainer: UIView,
         peerId: EnginePeer.Id,
-        gift: StarGift.Gift,
+        gift: StarGift.Gift?,
         isPlain: Bool,
         confirmPurchaseImmediately: Bool,
         starsTopUpOptions: Signal<[StarsTopUpOption]?, NoError>?,
@@ -649,6 +649,40 @@ public final class GiftStoreContentComponent: Component {
             controller.presentInGlobalOverlay(contextController)
         }
         
+        private let collectionsDisposable = MetaDisposable()
+        
+        func openCollectionPicker(sourceView: UIView) {
+            guard let component = self.component else {
+                return
+            }
+            self.collectionsDisposable.set((component.context.engine.payments.cachedStarGifts()
+            |> filter { $0 != nil }
+            |> take(1)
+            |> deliverOnMainQueue).start(next: { [weak self, weak sourceView] gifts in
+                guard let self, let sourceView, let component = self.component else {
+                    return
+                }
+                let sheet = UIAlertController(title: "Коллекция", message: nil, preferredStyle: .actionSheet)
+                for gift in gifts ?? [] {
+                    guard case let .generic(gift) = gift, let resale = gift.availability?.resale, resale > 0 else {
+                        continue
+                    }
+                    let title = gift.title ?? "Gift"
+                    sheet.addAction(UIAlertAction(title: "\(title) · \(resale)", style: .default, handler: { [weak self] _ in
+                        guard let self, let component = self.component else {
+                            return
+                        }
+                        let controller = GiftStoreScreen(context: component.context, peerId: component.peerId, gift: gift)
+                        component.controller()?.push(controller)
+                    }))
+                }
+                sheet.addAction(UIAlertAction(title: component.strings.Common_Cancel, style: .cancel, handler: nil))
+                sheet.popoverPresentationController?.sourceView = sourceView
+                sheet.popoverPresentationController?.sourceRect = sourceView.bounds
+                component.context.sharedContext.applicationBindings.presentNativeController(sheet)
+            }))
+        }
+        
         func openModelContextMenu(sourceView: UIView) {
             guard let component = self.component, let controller = self.component?.controller(), !self.effectiveIsLoading else {
                 return
@@ -1075,6 +1109,7 @@ public final class GiftStoreContentComponent: Component {
             
             enum FilterItemId: Int32 {
                 case sort
+                case collection
                 case model
                 case backdrop
                 case symbol
@@ -1124,6 +1159,16 @@ public final class GiftStoreContentComponent: Component {
                 }
             }
             
+            if component.gift == nil {
+                filterItems.append(FilterSelectorComponent.Item(
+                    id: AnyHashable(FilterItemId.collection),
+                    index: 0,
+                    title: "Коллекция",
+                    action: { [weak self] view in
+                        self?.openCollectionPicker(sourceView: view)
+                    }
+                ))
+            } else {
             filterItems.append(FilterSelectorComponent.Item(
                 id: AnyHashable(FilterItemId.model),
                 index: Int(modelCount),
@@ -1160,6 +1205,7 @@ public final class GiftStoreContentComponent: Component {
                     }
                 }
             ))
+            }
                         
             let loadingTransition: ComponentTransition = .easeInOut(duration: 0.25)
             
@@ -1237,14 +1283,14 @@ final class GiftStoreScreenComponent: Component {
     let resaleGiftsContext: ResaleGiftsContext
     let overNavigationContainer: UIView
     let peerId: EnginePeer.Id
-    let gift: StarGift.Gift
+    let gift: StarGift.Gift?
     
     init(
         context: AccountContext,
         resaleGiftsContext: ResaleGiftsContext,
         overNavigationContainer: UIView,
         peerId: EnginePeer.Id,
-        gift: StarGift.Gift
+        gift: StarGift.Gift?
     ) {
         self.context = context
         self.resaleGiftsContext = resaleGiftsContext
@@ -1517,7 +1563,7 @@ final class GiftStoreScreenComponent: Component {
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(MultilineTextComponent(
-                    text: .plain(NSAttributedString(string: component.gift.title ?? "Gift", font: Font.semibold(17.0), textColor: theme.rootController.navigationBar.primaryTextColor)),
+                    text: .plain(NSAttributedString(string: component.gift?.title ?? (component.gift == nil ? "Mechagram Market" : "Gift"), font: Font.semibold(17.0), textColor: theme.rootController.navigationBar.primaryTextColor)),
                     horizontalAlignment: .center
                 )),
                 environment: {},
@@ -1578,7 +1624,7 @@ final class GiftStoreScreenComponent: Component {
                     self.initialCount = count
                 }
                 effectiveCount = Int32(count)
-            } else if let resale = component.gift.availability?.resale {
+            } else if let resale = component.gift?.availability?.resale {
                 effectiveCount = Int32(resale)
             } else {
                 effectiveCount = 0
@@ -1674,13 +1720,13 @@ public class GiftStoreScreen: ViewControllerComponentContainer {
     public init(
         context: AccountContext,
         peerId: EnginePeer.Id,
-        gift: StarGift.Gift
+        gift: StarGift.Gift?
     ) {
         self.context = context
         self.overNavigationContainer = SparseContainerView()
         
         let initialCurrencyFilter = initialResaleCurrencyFilter(context: context, peerId: peerId)
-        let resaleGiftsContext = ResaleGiftsContext(account: self.context.account, giftId: gift.id, forCrafting: false, currencyFilter: initialCurrencyFilter, onchainFixedSalesOnly: false, ownListingsExcluded: peerId != context.account.peerId)
+        let resaleGiftsContext = ResaleGiftsContext(account: self.context.account, giftId: gift?.id ?? 0, forCrafting: false, currencyFilter: initialCurrencyFilter, onchainFixedSalesOnly: false, ownListingsExcluded: peerId != context.account.peerId)
         
         super.init(context: context, component: GiftStoreScreenComponent(
             context: context,

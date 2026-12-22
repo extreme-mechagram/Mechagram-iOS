@@ -120,6 +120,7 @@ swift_library(
         "//submodules/TelegramPresentationData",
         "//submodules/TelegramStringFormatting",
         "//submodules/TelegramUIPreferences",
+        "//submodules/TelegramUI/Components/Gifts/GiftStoreScreen",
         "//submodules/TelegramUniversalVideoContent",
         "//submodules/TelegramVoip",
         "//submodules/TemporaryCachedPeerDataManager",

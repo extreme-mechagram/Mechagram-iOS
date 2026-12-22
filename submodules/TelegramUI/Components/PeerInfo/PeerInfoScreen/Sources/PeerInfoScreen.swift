@@ -183,6 +183,7 @@ enum PeerInfoSettingsSection {
     case stickers
     case premium
     case premiumGift
+    case giftMarket
     case passport
     case watch
     case support
