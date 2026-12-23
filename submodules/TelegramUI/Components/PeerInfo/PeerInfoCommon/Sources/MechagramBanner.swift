@@ -49,7 +49,7 @@ private func bannerRequest(path: String, method: String, headers: [String: Strin
     }).resume()
 }
 
-/// The cover picture behind a profile's header; fades out towards its bottom so the name stays readable.
+/// The cover picture behind a profile's avatar. It ends above the name and fades out towards its bottom.
 public final class MechagramBannerView: UIImageView {
     private var key: String?
     private let fadeLayer = CAGradientLayer()

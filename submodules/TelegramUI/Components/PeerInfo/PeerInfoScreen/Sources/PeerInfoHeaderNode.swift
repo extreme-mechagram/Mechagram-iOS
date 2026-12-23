@@ -2481,7 +2481,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         let bannerInset: CGFloat = 3.0
         self.customBannerView.setPeer(peer?.id)
-        transition.updateFrame(view: self.customBannerView, frame: CGRect(x: 0.0, y: 2000.0 - apparentBackgroundHeight, width: width + bannerInset * 2.0, height: apparentBackgroundHeight))
+        // A cover behind the avatar, down to its bottom: the name and everything below stay on the page's own colours.
+        // It scrolls away with the avatar and only grows when the page is pulled down.
+        let customBannerHeight = avatarFrame.maxY + max(0.0, -contentOffset)
+        transition.updateFrame(view: self.customBannerView, frame: CGRect(x: 0.0, y: 2000.0 - apparentBackgroundHeight - max(0.0, contentOffset), width: width + bannerInset * 2.0, height: customBannerHeight))
         let bannerFrame = CGRect(origin: CGPoint(x: -bannerInset, y: -2000.0 + apparentBackgroundHeight), size: CGSize(width: width + bannerInset * 2.0, height: 2000.0))
         
         if additive {

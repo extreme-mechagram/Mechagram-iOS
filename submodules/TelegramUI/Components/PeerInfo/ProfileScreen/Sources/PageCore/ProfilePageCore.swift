@@ -233,6 +233,7 @@ final class ProfilePageCore {
         view.addSubview(self.pageScroller)
         // Fixed to the screen behind the scrolling page (slice 2a), as the prototype's.
         view.insertSubview(self.backdropView, belowSubview: self.pageScroller)
+        self.pageScroller.contentView.addSubview(self.bannerView)
         self.pageScroller.contentView.addSubview(self.photoView)
         self.topDimmingView.isUserInteractionEnabled = false
         self.topDimmingView.alpha = 0.0
@@ -240,7 +241,6 @@ final class ProfilePageCore {
         self.pageScroller.contentView.addSubview(self.pageContentView)
         // On top of the page (slice 2a): the scrolled header draws over the cards and the tabs. It passes the touches that
         // are not its controls' through (`ProfileHeaderView.hitTest`).
-        self.pageScroller.contentView.addSubview(self.bannerView)
         self.pageScroller.contentView.addSubview(self.headerView)
         self.pocketView.isUserInteractionEnabled = false
         self.pocketView.alpha = 0.0
