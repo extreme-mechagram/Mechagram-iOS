@@ -15,6 +15,14 @@ public func isStarsTransferAvailable(context: AccountContext) -> Bool {
     return (starsTransferConfigValue(context, "stars_transfer_enabled") as? Bool) == true
 }
 
+/// Posted by Privacy and Security when the switch below changes.
+public let ownStarsVisibilityChanged = Notification.Name("MechagramStarsVisibilityChanged")
+
+/// Whether the own profile shows the own Stars balance: the switch in Privacy and Security (it writes the same key).
+public func isOwnStarsBalanceShown(context: AccountContext) -> Bool {
+    return isStarsTransferAvailable(context: context) && !UserDefaults.standard.bool(forKey: "mechagram.starsHidden.\(context.account.peerId.id._internalGetInt64Value())")
+}
+
 private func starsTransferNumber(_ context: AccountContext, _ key: String, _ fallback: Int64) -> Int64 {
     if let value = starsTransferConfigValue(context, key) as? Double {
         return Int64(value)

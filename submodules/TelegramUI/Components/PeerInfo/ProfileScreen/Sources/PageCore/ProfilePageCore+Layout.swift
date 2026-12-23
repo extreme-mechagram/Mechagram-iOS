@@ -110,7 +110,7 @@ extension ProfilePageCore {
         let balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
         var balanceStars: String?
         // Own profile only: the Stars balance next to GRAM. Other people's Stars are private.
-        if snapshot.isMyProfile, isStarsTransferAvailable(context: context), let stars = context.starsContext?.currentState?.balance.value {
+        if snapshot.isMyProfile, isOwnStarsBalanceShown(context: context), let stars = context.starsContext?.currentState?.balance.value {
             balanceStars = presentationStringsFormattedNumber(stars, dateTimeFormat.groupingSeparator)
         }
         if profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano), let balance = snapshot.walletBalanceNano {

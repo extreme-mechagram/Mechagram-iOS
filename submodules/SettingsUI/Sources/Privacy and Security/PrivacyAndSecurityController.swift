@@ -22,6 +22,13 @@ import ChatTimerScreen
 import PasskeysScreen
 import ContextUI
 
+// Mechagram: whether the own Stars balance is shown in the own profile. The key and the notification are shared with
+// PeerInfoCommon (`isOwnStarsBalanceShown`).
+private func mechagramStarsHiddenKey(_ peerId: EnginePeer.Id) -> String {
+    return "mechagram.starsHidden.\(peerId.id._internalGetInt64Value())"
+}
+private let mechagramStarsVisibilityChanged = Notification.Name("MechagramStarsVisibilityChanged")
+
 private final class PrivacyAndSecurityControllerArguments {
     let account: Account
     let openBlockedUsers: () -> Void
@@ -85,6 +92,7 @@ private enum PrivacyAndSecuritySection: Int32 {
     case dataSettings
     case loginEmail
     case linkHandling
+    case profileStars
 }
 
 public enum PrivacyAndSecurityEntryTag: ItemListItemTag {
@@ -124,6 +132,8 @@ private enum PrivacyAndSecurityEntry: ItemListNodeEntry {
     case loginEmail(PresentationTheme, String, String?)
     case loginEmailInfo(PresentationTheme, String)
     case activeSessions(PresentationTheme, String, String)
+    case profileStars(String, Bool)
+    case profileStarsInfo(String)
     case autoArchiveHeader(String)
     case autoArchive(String, Bool)
     case autoArchiveInfo(String)
@@ -144,6 +154,8 @@ private enum PrivacyAndSecurityEntry: ItemListNodeEntry {
             return PrivacyAndSecuritySection.loginEmail.rawValue
         case .privacyHeader, .phoneNumberPrivacy, .lastSeenPrivacy, .profilePhotoPrivacy, .forwardPrivacy, .groupPrivacy, .groupPrivacyFooter, .voiceCallPrivacy, .voiceMessagePrivacy, .messagePrivacy, .bioPrivacy, .birthdayPrivacy, .savedMusicPrivacy, .giftsAutoSavePrivacy, .selectivePrivacyInfo:
             return PrivacyAndSecuritySection.privacy.rawValue
+        case .profileStars, .profileStarsInfo:
+            return PrivacyAndSecuritySection.profileStars.rawValue
         case .autoArchiveHeader, .autoArchive, .autoArchiveInfo:
             return PrivacyAndSecuritySection.autoArchive.rawValue
         case .accountHeader, .accountTimeout, .accountInfo:
@@ -205,24 +217,28 @@ private enum PrivacyAndSecurityEntry: ItemListNodeEntry {
                 return 23
             case .selectivePrivacyInfo:
                 return 24
-            case .autoArchiveHeader:
+            case .profileStars:
                 return 25
-            case .autoArchive:
+            case .profileStarsInfo:
                 return 26
-            case .autoArchiveInfo:
+            case .autoArchiveHeader:
                 return 27
-            case .accountHeader:
+            case .autoArchive:
                 return 28
-            case .accountTimeout:
+            case .autoArchiveInfo:
                 return 29
-            case .accountInfo:
+            case .accountHeader:
                 return 30
-            case .dataSettings:
+            case .accountTimeout:
                 return 31
-            case .dataSettingsInfo:
+            case .accountInfo:
                 return 32
-            case .openLinksIn:
+            case .dataSettings:
                 return 33
+            case .dataSettingsInfo:
+                return 34
+            case .openLinksIn:
+                return 35
         }
     }
     
@@ -356,6 +372,18 @@ private enum PrivacyAndSecurityEntry: ItemListNodeEntry {
                 }
             case let .activeSessions(lhsTheme, lhsText, lhsValue):
                 if case let .activeSessions(rhsTheme, rhsText, rhsValue) = rhs, lhsTheme === rhsTheme, lhsText == rhsText, lhsValue == rhsValue {
+                    return true
+                } else {
+                    return false
+                }
+            case let .profileStars(text, value):
+                if case .profileStars(text, value) = rhs {
+                    return true
+                } else {
+                    return false
+                }
+            case let .profileStarsInfo(text):
+                if case .profileStarsInfo(text) = rhs {
                     return true
                 } else {
                     return false
@@ -523,6 +551,13 @@ private enum PrivacyAndSecurityEntry: ItemListNodeEntry {
                 return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.activeSessions, title: text, label: value, sectionId: self.section, style: .blocks, action: {
                     arguments.openActiveSessions()
                 })
+            case let .profileStars(text, value):
+                return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: text, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                    UserDefaults.standard.set(!value, forKey: mechagramStarsHiddenKey(arguments.account.peerId))
+                    NotificationCenter.default.post(name: mechagramStarsVisibilityChanged, object: nil)
+                })
+            case let .profileStarsInfo(text):
+                return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
             case let .autoArchiveHeader(text):
                 return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
             case let .autoArchive(text, value):
@@ -644,6 +679,7 @@ private func stringForSelectiveSettings(strings: PresentationStrings, settings: 
 }
 
 private func privacyAndSecurityControllerEntries(
+    showsProfileStars: Bool?,
     presentationData: PresentationData,
     state: PrivacyAndSecurityControllerState,
     privacySettings: AccountPrivacySettings?,
@@ -785,6 +821,11 @@ private func privacyAndSecurityControllerEntries(
         entries.append(.groupPrivacy(presentationData.theme, presentationData.strings.Privacy_GroupsAndChannels, presentationData.strings.Channel_NotificationLoading))
         entries.append(.groupPrivacyFooter)
         //entries.append(.selectivePrivacyInfo(presentationData.theme, presentationData.strings.PrivacyLastSeenSettings_GroupsAndChannelsHelp))
+    }
+    
+    if let showsProfileStars {
+        entries.append(.profileStars("Баланс звёзд в профиле", showsProfileStars))
+        entries.append(.profileStarsInfo("Ваш баланс звёзд видите только вы. Выключите, чтобы он не показывался в вашем профиле, например на скриншотах."))
     }
     
     if canAutoarchive {
@@ -1615,6 +1656,9 @@ public func privacyAndSecurityController(
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.PrivacySettings_Title), leftNavigationButton: nil, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back), animateChanges: false)
         
+        // Only where the profile shows the Stars balance at all.
+        let showsProfileStars: Bool? = (appConfiguration.data?["stars_transfer_enabled"] as? Bool) == true ? !UserDefaults.standard.bool(forKey: mechagramStarsHiddenKey(context.account.peerId)) : nil
+        
         let isPremium = accountPeer?.isPremium ?? false
         let isPremiumDisabled = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 }).isPremiumDisabled
         let localWebBrowserSettings = webBrowserData.0.entries[ApplicationSpecificSharedDataKeys.webBrowserSettings]?.get(WebBrowserSettings.self) ?? WebBrowserSettings.defaultSettings
@@ -1636,7 +1680,7 @@ public func privacyAndSecurityController(
             defaultWebBrowser = presentationData.strings.WebBrowser_Telegram
         }
         
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: privacyAndSecurityControllerEntries(presentationData: presentationData, state: state, privacySettings: privacySettings, accessChallengeData: accessChallengeData.data, blockedPeerCount: blockedPeersState.totalCount, activeWebsitesCount: activeWebsitesState.sessions.count, hasTwoStepAuth: twoStepAuth.0, twoStepAuthData: twoStepAuth.1, hasPasskeys: passkeys.0, displayPasskeys: displayPasskeys, canAutoarchive: canAutoarchive, isPremiumDisabled: isPremiumDisabled, isPremium: isPremium, loginEmail: loginEmail, accountPeer: accountPeer, defaultWebBrowser: defaultWebBrowser, appConfiguration: appConfiguration), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: privacyAndSecurityControllerEntries(showsProfileStars: showsProfileStars, presentationData: presentationData, state: state, privacySettings: privacySettings, accessChallengeData: accessChallengeData.data, blockedPeerCount: blockedPeersState.totalCount, activeWebsitesCount: activeWebsitesState.sessions.count, hasTwoStepAuth: twoStepAuth.0, twoStepAuthData: twoStepAuth.1, hasPasskeys: passkeys.0, displayPasskeys: displayPasskeys, canAutoarchive: canAutoarchive, isPremiumDisabled: isPremiumDisabled, isPremium: isPremium, loginEmail: loginEmail, accountPeer: accountPeer, defaultWebBrowser: defaultWebBrowser, appConfiguration: appConfiguration), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: false)
         
         return (controllerState, (listState, arguments))
     }

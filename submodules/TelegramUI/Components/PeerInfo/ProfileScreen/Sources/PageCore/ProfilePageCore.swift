@@ -121,6 +121,7 @@ final class ProfilePageCore {
     /// kept; whether it shows now (the reveal of a chat tab's wallpaper fades it with the backdrop).
     var headerColorView: ProfileHeaderColorView?
     let bannerView = MechagramBannerView(frame: CGRect())
+    private var starsVisibilityObserver: NSObjectProtocol?
     var isHeaderColorShown = false
     /// The same profile's colours and their edge, while it is coloured in its header only: the pattern's overlay and the
     /// bar's colour as they scroll away.
@@ -218,10 +219,17 @@ final class ProfilePageCore {
             return UIAccessibility.isReduceMotionEnabled
         })
         self.motionDriver = ProfileMotionDriver(motion: self.motion)
+        // Settings stays open under Privacy and Security: the header is laid out again when its switch changes.
+        self.starsVisibilityObserver = NotificationCenter.default.addObserver(forName: ownStarsVisibilityChanged, object: nil, queue: .main, using: { [weak self] _ in
+            self?.host?.pageCoreOverPhotoChanged()
+        })
     }
 
     deinit {
         self.storyListDisposable?.dispose()
+        if let starsVisibilityObserver = self.starsVisibilityObserver {
+            NotificationCenter.default.removeObserver(starsVisibilityObserver)
+        }
     }
 
     /// Adds the core's views to `view` in the page's order: the backdrop behind the page, then the page; in the page's

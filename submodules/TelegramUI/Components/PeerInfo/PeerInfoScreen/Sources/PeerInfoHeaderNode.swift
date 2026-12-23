@@ -2651,7 +2651,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             let amountWidth = (formattedBalance as NSString).size(withAttributes: [.font: Font.semibold(12.0)]).width
             // Own profile only: the Stars balance next to GRAM. Other people's Stars are private.
             var ownStarsText: String?
-            if self.isMyProfile, isStarsTransferAvailable(context: self.context), let stars = self.context.starsContext?.currentState?.balance.value {
+            if self.isMyProfile, isOwnStarsBalanceShown(context: self.context), let stars = self.context.starsContext?.currentState?.balance.value {
                 ownStarsText = presentationStringsFormattedNumber(stars, presentationData.dateTimeFormat.groupingSeparator)
             }
             let starsWidth = ownStarsText.flatMap { ($0 as NSString).size(withAttributes: [.font: Font.semibold(12.0)]).width } ?? 0.0
