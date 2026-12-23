@@ -12,8 +12,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      # Compiled parts of earlier builds: only what changed is compiled again.
+      - uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ~/bazel-disk-cache
+          key: bazel-disk-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bazel-disk-
       - name: Build iPhone IPA for re-signing
         run: |
+          mkdir -p "$HOME/bazel-disk-cache"
+          touch "$RUNNER_TEMP/build-started"
+          df -h "$HOME"
           xcodebuild -version
           python3 - <<'PY'
           from pathlib import Path
@@ -47,7 +57,7 @@ jobs:
                         is_appstore_build="false", enable_siri=False, enable_icloud=False)
           Path("build-system/mechagram-device.json").write_text(json.dumps(config))
           PY
-          python3 build-system/Make/Make.py --overrideXcodeVersion build --continueOnError \
+          python3 build-system/Make/Make.py --overrideXcodeVersion --cacheDir="$HOME/bazel-disk-cache" build --continueOnError \
             --configurationPath=build-system/mechagram-device.json \
             --xcodeManagedCodesigning \
             --configuration=release_arm64 --buildNumber="$GITHUB_RUN_NUMBER"
@@ -65,4 +75,19 @@ jobs:
             bazel-out/**/*Framework.framework.dSYM
           if-no-files-found: warn
           retention-days: 30
-
+      # Bazel refreshes the time of every part it uses, so older ones are leftovers of past versions.
+      - name: Drop unused cached parts
+        if: success()
+        continue-on-error: true
+        run: |
+          du -sh "$HOME/bazel-disk-cache"
+          find "$HOME/bazel-disk-cache/cas" "$HOME/bazel-disk-cache/ac" -type f ! -newer "$RUNNER_TEMP/build-started" -delete
+          du -sh "$HOME/bazel-disk-cache"
+          df -h "$HOME"
+      # Kept after a failed build too: the next try continues from there.
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          path: ~/bazel-disk-cache
+          key: bazel-disk-${{ github.run_id }}-${{ github.run_attempt }}
