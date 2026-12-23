@@ -5,6 +5,7 @@ import TelegramPresentationData
 import AppBundle
 import ComponentFlow
 import GlassBackgroundComponent
+import PeerInfoCommon
 
 /// A small pill in the header (today's subtitle badge and wallet balance): a row of texts and images on a rounded fill or
 /// on the music island's glass (the balance, the user's call of 2026-11-16), a tap with a press highlight. It draws content scaled down when its frame is narrower than the content. Its colours (the
@@ -333,6 +334,9 @@ let profileWalletBalanceIconImages: (mark: UIImage, highlight: UIImage?)? = {
     }
     return (mark, fitted(UIImage(bundleImageName: "Wallet/TransactionGramHighlight")))
 }()
+
+/// The app's Stars icon, 14 pt as the wallet's, in its own colours.
+let profileStarsBalanceIconImage: UIImage? = mechagramStarIcon(side: 14.0)
 
 /// The balance's arrow, white, to tint.
 let profileBalanceArrowImage: UIImage? = UIImage(bundleImageName: "Item List/InlineTextRightArrow").flatMap { generateTintedImage(image: $0, color: .white) }

@@ -4,6 +4,8 @@ import AccountContext
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
+import Display
+import PeerInfoCommon
 
 private let questsServiceBase = "https://mechagram.dev/musordrop-preview-wYpp6_w2z87hOPBuHjZ73DzniFBb222J/"
 private let questsBotName = "musordrop_bot"
@@ -109,24 +111,13 @@ final class DailyQuestsViewController: UITableViewController {
             guard let self else {
                 return
             }
-            guard let url, let data = self.signedData(from: url) else {
+            guard let url, let data = mechagramSignedData(webViewUrl: url) else {
                 self.show(status: "Не удалось войти. Потяните вниз, чтобы повторить.")
                 return
             }
             self.signedData = data
             self.load()
         }))
-    }
-
-    private func signedData(from url: String) -> String? {
-        guard let fragment = url.components(separatedBy: "#").last else {
-            return nil
-        }
-        let prefix = "tgWebAppData="
-        for part in fragment.components(separatedBy: "&") where part.hasPrefix(prefix) {
-            return String(part.dropFirst(prefix.count)).removingPercentEncoding
-        }
-        return nil
     }
 
     private func request(path: String, body: [String: String]?, completion: @escaping (Data?, Int) -> Void) {
@@ -184,7 +175,7 @@ final class DailyQuestsViewController: UITableViewController {
             let text: String
             if code == 200 {
                 title = "Награда получена"
-                text = "+\(quest.reward) ⭐️"
+                text = "На баланс зачислено: \(mechagramStarsCount(Int64(quest.reward)))."
                 self.context.starsContext?.load(force: true)
             } else {
                 title = "Не получилось"
@@ -235,27 +226,86 @@ final class DailyQuestsViewController: UITableViewController {
             cell.contentConfiguration = content
             return cell
         }
-        let quest = self.quests(in: indexPath.section)[indexPath.row]
-        content.text = quest.title
-        content.secondaryText = "\(quest.hint)\n\(quest.have) из \(quest.goal) · награда \(quest.reward) ⭐️"
-        content.secondaryTextProperties.numberOfLines = 0
-        cell.contentConfiguration = content
+        cell.contentView.addSubview(self.questView(self.quests(in: indexPath.section)[indexPath.row]))
+        if let view = cell.contentView.subviews.last {
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12.0),
+                view.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12.0),
+                view.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16.0),
+                view.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16.0)
+            ])
+        }
+        return cell
+    }
+
+    /// The title and the reward in a row, the hint, then the progress; a finished quest has the button instead.
+    private func questView(_ quest: DailyQuest) -> UIView {
+        let list = self.theme.list
+
+        let titleLabel = UILabel()
+        titleLabel.text = quest.title
+        titleLabel.font = Font.semibold(16.0)
+        titleLabel.textColor = list.itemPrimaryTextColor
+        titleLabel.numberOfLines = 0
+
+        let rewardLabel = UILabel()
+        rewardLabel.attributedText = mechagramStarsText("* \(quest.reward)", font: Font.semibold(16.0), color: list.itemPrimaryTextColor)
+        rewardLabel.setContentHuggingPriority(.required, for: .horizontal)
+        rewardLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let titleRow = UIStackView(arrangedSubviews: [titleLabel, rewardLabel])
+        titleRow.axis = .horizontal
+        titleRow.alignment = .top
+        titleRow.spacing = 12.0
+
+        let hintLabel = UILabel()
+        hintLabel.text = quest.hint
+        hintLabel.font = Font.regular(14.0)
+        hintLabel.textColor = list.itemSecondaryTextColor
+        hintLabel.numberOfLines = 0
+
+        let stack = UIStackView(arrangedSubviews: [titleRow, hintLabel])
+        stack.axis = .vertical
+        stack.spacing = 4.0
+        stack.setCustomSpacing(10.0, after: hintLabel)
+        stack.translatesAutoresizingMaskIntoConstraints = false
 
         if quest.state == "ready" {
-            let button = UIButton(type: .system)
-            button.setTitle(self.claiming == quest.id ? "…" : "Забрать", for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 16.0, weight: .semibold)
-            button.tintColor = self.theme.list.itemAccentColor
+            let button = UIButton(type: .custom)
+            let title = self.claiming == quest.id ? "Получаем…" : "Забрать * \(quest.reward)"
+            button.setAttributedTitle(mechagramStarsText(title, font: Font.semibold(16.0), color: list.itemCheckColors.foregroundColor, alignment: .center), for: .normal)
+            button.backgroundColor = list.itemCheckColors.fillColor
+            button.layer.cornerRadius = 20.0
             button.isEnabled = self.claiming == nil
+            button.alpha = self.claiming == nil ? 1.0 : 0.5
             button.addAction(UIAction(handler: { [weak self] _ in
                 self?.claim(quest)
             }), for: .touchUpInside)
-            button.sizeToFit()
-            cell.accessoryView = button
+            button.heightAnchor.constraint(equalToConstant: 40.0).isActive = true
+            stack.addArrangedSubview(button)
         } else if quest.state == "claimed" {
-            cell.accessoryType = .checkmark
-            cell.tintColor = self.theme.list.itemAccentColor
+            let doneLabel = UILabel()
+            doneLabel.text = "Награда получена"
+            doneLabel.font = Font.medium(14.0)
+            doneLabel.textColor = list.itemAccentColor
+            stack.addArrangedSubview(doneLabel)
+        } else {
+            let progress = UIProgressView(progressViewStyle: .default)
+            progress.progress = min(1.0, Float(quest.have) / Float(max(1, quest.goal)))
+            progress.progressTintColor = list.itemAccentColor
+            progress.trackTintColor = list.itemBlocksSeparatorColor
+            let countLabel = UILabel()
+            countLabel.text = "\(quest.have) из \(quest.goal)"
+            countLabel.font = Font.regular(14.0)
+            countLabel.textColor = list.itemSecondaryTextColor
+            countLabel.setContentHuggingPriority(.required, for: .horizontal)
+            countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let progressRow = UIStackView(arrangedSubviews: [progress, countLabel])
+            progressRow.axis = .horizontal
+            progressRow.alignment = .center
+            progressRow.spacing = 10.0
+            stack.addArrangedSubview(progressRow)
         }
-        return cell
+        return stack
     }
 }

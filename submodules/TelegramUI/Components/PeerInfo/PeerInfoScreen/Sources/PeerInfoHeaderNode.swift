@@ -2647,47 +2647,54 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             let titleWidth = (balanceTitle as NSString).size(withAttributes: [.font: Font.regular(12.0)]).width
             let amountWidth = (formattedBalance as NSString).size(withAttributes: [.font: Font.semibold(12.0)]).width
             // Own profile only: the Stars balance next to GRAM. Other people's Stars are private.
-            var ownStarsText = ""
+            var ownStarsText: String?
             if self.isMyProfile, isStarsTransferAvailable(context: self.context), let stars = self.context.starsContext?.currentState?.balance.value {
-                ownStarsText = "·  ⭐️ Звёзды \(stars)"
+                ownStarsText = presentationStringsFormattedNumber(stars, presentationData.dateTimeFormat.groupingSeparator)
             }
-            let starsWidth = (ownStarsText as NSString).size(withAttributes: [.font: Font.semibold(12.0)]).width
-            let textScale = min(1.0, max(1.0, maximumBalanceWidth - 52.0) / max(1.0, titleWidth + amountWidth + starsWidth))
+            let starsWidth = ownStarsText.flatMap { ($0 as NSString).size(withAttributes: [.font: Font.semibold(12.0)]).width } ?? 0.0
+            let textScale = min(1.0, max(1.0, maximumBalanceWidth - (ownStarsText == nil ? 52.0 : 74.0)) / max(1.0, titleWidth + amountWidth + starsWidth))
             let amountText = tonAmountAttributedString(formattedBalance, integralFont: Font.semibold(12.0 * textScale), fractionalFont: Font.semibold(9.0 * textScale), color: primaryColor, decimalSeparator: decimalSeparator)
+            var balanceItems: [AnyComponentWithIdentity<Empty>] = [
+                AnyComponentWithIdentity(
+                    id: "title",
+                    component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: balanceTitle, font: Font.regular(12.0 * textScale), textColor: primaryColor))))
+                ),
+                AnyComponentWithIdentity(
+                    id: self.isAvatarExpanded ? "iconCutout" : "iconWithStar",
+                    component: self.isAvatarExpanded ? AnyComponent(Image(image: self.walletBalanceCutoutIcon(color: iconColor), size: CGSize(width: 14.0, height: 14.0), contentMode: .center)) : AnyComponent(ZStack([
+                        AnyComponentWithIdentity(
+                            id: "base",
+                            component: AnyComponent(BundleIconComponent(name: "Wallet/TopGram", tintColor: iconColor, maxSize: CGSize(width: 14.0, height: 14.0)))
+                        ),
+                        AnyComponentWithIdentity(
+                            id: "star",
+                            component: AnyComponent(BundleIconComponent(name: "Wallet/TransactionGramHighlight", tintColor: .white, maxSize: CGSize(width: 14.0, height: 14.0)))
+                        )
+                    ]))
+                ),
+                AnyComponentWithIdentity(
+                    id: "amount",
+                    component: AnyComponent(MultilineTextComponent(text: .plain(amountText)))
+                )
+            ]
+            if let ownStarsText {
+                balanceItems.append(AnyComponentWithIdentity(
+                    id: "starsIcon",
+                    component: AnyComponent(BundleIconComponent(name: "Premium/Stars/StarLarge", tintColor: nil, maxSize: CGSize(width: 14.0, height: 14.0)))
+                ))
+                balanceItems.append(AnyComponentWithIdentity(
+                    id: "stars",
+                    component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: ownStarsText, font: Font.semibold(12.0 * textScale), textColor: primaryColor))))
+                ))
+            }
+            balanceItems.append(AnyComponentWithIdentity(
+                id: "arrow",
+                component: AnyComponent(BundleIconComponent(name: "Item List/InlineTextRightArrow", tintColor: primaryColor))
+            ))
             let balanceSize = balance.update(
                 transition: .immediate,
                 component: AnyComponent(PlainButtonComponent(
-                    content: AnyComponent(HStack([
-                        AnyComponentWithIdentity(
-                            id: "title",
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: balanceTitle, font: Font.regular(12.0 * textScale), textColor: primaryColor))))
-                        ),
-                        AnyComponentWithIdentity(
-                            id: self.isAvatarExpanded ? "iconCutout" : "iconWithStar",
-                            component: self.isAvatarExpanded ? AnyComponent(Image(image: self.walletBalanceCutoutIcon(color: iconColor), size: CGSize(width: 14.0, height: 14.0), contentMode: .center)) : AnyComponent(ZStack([
-                                AnyComponentWithIdentity(
-                                    id: "base",
-                                    component: AnyComponent(BundleIconComponent(name: "Wallet/TopGram", tintColor: iconColor, maxSize: CGSize(width: 14.0, height: 14.0)))
-                                ),
-                                AnyComponentWithIdentity(
-                                    id: "star",
-                                    component: AnyComponent(BundleIconComponent(name: "Wallet/TransactionGramHighlight", tintColor: .white, maxSize: CGSize(width: 14.0, height: 14.0)))
-                                )
-                            ]))
-                        ),
-                        AnyComponentWithIdentity(
-                            id: "amount",
-                            component: AnyComponent(MultilineTextComponent(text: .plain(amountText)))
-                        ),
-                        AnyComponentWithIdentity(
-                            id: "stars",
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: ownStarsText, font: Font.semibold(12.0 * textScale), textColor: primaryColor))))
-                        ),
-                        AnyComponentWithIdentity(
-                            id: "arrow",
-                            component: AnyComponent(BundleIconComponent(name: "Item List/InlineTextRightArrow", tintColor: primaryColor))
-                        )
-                    ], spacing: 4.0)),
+                    content: AnyComponent(HStack(balanceItems, spacing: 4.0)),
                     background: AnyComponent(RoundedRectangle(color: contentButtonBackgroundColor, cornerRadius: 10.0)),
                     minSize: CGSize(width: 0.0, height: 20.0),
                     contentInsets: UIEdgeInsets(top: 1.0, left: 8.0, bottom: 1.0, right: 8.0),

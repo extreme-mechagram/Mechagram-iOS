@@ -107,15 +107,16 @@ extension ProfilePageCore {
             input.statusBadgeSize = ProfileHeaderPillView.measure(ProfileHeaderView.statusBadgeText(title, color: .white), style: ProfileHeaderPillView.statusBadgeStyle)
         }
         var balanceAmount: String?
-        var balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let balanceTitle = strings.Wallet_Send_Balance("").string.trimmingCharacters(in: .whitespacesAndNewlines)
+        var balanceStars: String?
         // Own profile only: the Stars balance next to GRAM. Other people's Stars are private.
         if snapshot.isMyProfile, isStarsTransferAvailable(context: context), let stars = context.starsContext?.currentState?.balance.value {
-            balanceTitle = "⭐️ \(stars)  ·  \(balanceTitle)"
+            balanceStars = presentationStringsFormattedNumber(stars, dateTimeFormat.groupingSeparator)
         }
         if profileShowsWalletBalance(balanceNano: snapshot.walletBalanceNano), let balance = snapshot.walletBalanceNano {
             let amount = formatTonAmountText(balance, dateTimeFormat: dateTimeFormat, maxDecimalPositions: 2)
             balanceAmount = amount
-            input.balancePillSize = ProfileHeaderPillView.measure(ProfileHeaderView.balanceContent(title: balanceTitle, amount: amount, decimalSeparator: dateTimeFormat.decimalSeparator, color: .white, iconColor: .white), style: ProfileHeaderPillView.balanceStyle)
+            input.balancePillSize = ProfileHeaderPillView.measure(ProfileHeaderView.balanceContent(title: balanceTitle, amount: amount, stars: balanceStars, decimalSeparator: dateTimeFormat.decimalSeparator, color: .white, iconColor: .white), style: ProfileHeaderPillView.balanceStyle)
         }
 
         // The music island (slice 8b): the profile's track, measured for the header's band. None on a media-only page.
@@ -163,7 +164,7 @@ extension ProfilePageCore {
         }
         // The balance pill is the page's, in the music island's row (`updateBalancePill`).
         let balance = balanceAmount.map { amount in
-            (content: ProfileHeaderView.balanceContent(title: balanceTitle, amount: amount, decimalSeparator: dateTimeFormat.decimalSeparator, color: colors.pillText, iconColor: colors.pillIcon), accessibilityLabel: strings.Wallet_Send_Balance(amount).string)
+            (content: ProfileHeaderView.balanceContent(title: balanceTitle, amount: amount, stars: balanceStars, decimalSeparator: dateTimeFormat.decimalSeparator, color: colors.pillText, iconColor: colors.pillIcon), accessibilityLabel: strings.Wallet_Send_Balance(amount).string)
         }
 
         self.restColors = (colors.name, colors.status, gradient.flatMap { UIColor($0.top, alpha: 0.55) })

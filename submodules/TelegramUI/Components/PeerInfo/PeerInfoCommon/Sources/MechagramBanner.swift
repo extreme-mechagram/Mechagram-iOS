@@ -190,11 +190,7 @@ public final class MechagramBannerEditor: NSObject {
             }
             return context.engine.messages.requestWebView(peerId: peer.id, botId: peer.id, url: "https://mechagram.dev/" + bannerPath, payload: nil, themeParams: nil, fromMenu: true, replyToMessageId: nil, threadId: nil)
             |> map { result -> String? in
-                let prefix = "tgWebAppData="
-                for part in (result.url.components(separatedBy: "#").last ?? "").components(separatedBy: "&") where part.hasPrefix(prefix) {
-                    return String(part.dropFirst(prefix.count)).removingPercentEncoding
-                }
-                return nil
+                return mechagramSignedData(webViewUrl: result.url)
             }
             |> `catch` { _ -> Signal<String?, NoError> in
                 return .single(nil)

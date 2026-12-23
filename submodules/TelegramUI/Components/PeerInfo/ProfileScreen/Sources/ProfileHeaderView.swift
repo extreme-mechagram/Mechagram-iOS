@@ -1297,12 +1297,17 @@ final class ProfileHeaderView: UIView {
 
     /// Balance, as today's `HStack` (`PeerInfoHeaderNode.swift:2645-2672`): "Balance:", the wallet icon (14 pt), the
     /// amount (12 pt, its fraction at 9) and an arrow, each centred on the row, 4 pt apart.
-    static func balanceContent(title: String, amount: String, decimalSeparator: String, color: UIColor, iconColor: UIColor) -> ProfileHeaderPillView.Content {
+    static func balanceContent(title: String, amount: String, stars: String?, decimalSeparator: String, color: UIColor, iconColor: UIColor) -> ProfileHeaderPillView.Content {
         var items: [ProfileHeaderPillView.Content.Item] = [.text(NSAttributedString(string: title, attributes: [.font: Font.regular(12.0), .foregroundColor: color]))]
         if let icon = profileWalletBalanceIconImages {
             items.append(.tintedImage(icon.mark, color: iconColor, overlay: icon.highlight))
         }
         items.append(.text(tonAmountAttributedString(amount, integralFont: Font.semibold(12.0), fractionalFont: Font.semibold(9.0), color: color, decimalSeparator: decimalSeparator)))
+        // The own Stars after GRAM, in the amount's font; white keeps the icon's own colours.
+        if let stars, let icon = profileStarsBalanceIconImage {
+            items.append(.tintedImage(icon, color: .white, overlay: nil))
+            items.append(.text(NSAttributedString(string: stars, attributes: [.font: Font.semibold(12.0), .foregroundColor: color])))
+        }
         if let arrow = profileBalanceArrowImage {
             items.append(.tintedImage(arrow, color: color, overlay: nil))
         }
