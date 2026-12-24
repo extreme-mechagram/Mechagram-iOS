@@ -713,15 +713,10 @@ private struct PremiumGiftProduct: Equatable {
 
 private struct StarsGiveawayProduct: Equatable {
     let giveawayOption: StarsGiveawayOption
-    let storeProduct: InAppPurchaseManager.Product
-    
-    var id: String {
-        return self.storeProduct.id
-    }
-        
-    var price: String {
-        return self.storeProduct.price
-    }
+}
+
+private func giveawayText(_ strings: PresentationStrings, _ ru: String, _ en: String) -> String {
+    return strings.baseLanguageCode == "ru" ? ru : en
 }
 
 private func createGiveawayControllerEntries(
@@ -766,7 +761,9 @@ private func createGiveawayControllerEntries(
         }
         
         entries.append(.modeHeader(presentationData.theme, presentationData.strings.BoostGift_Prize.uppercased()))
-        entries.append(.giftPremium(presentationData.theme, presentationData.strings.BoostGift_Prize_Premium, recipientsText, state.mode == .giveaway || state.mode == .gift))
+        if !products.isEmpty {
+            entries.append(.giftPremium(presentationData.theme, presentationData.strings.BoostGift_Prize_Premium, recipientsText, state.mode == .giveaway || state.mode == .gift))
+        }
         
         entries.append(.giftStars(presentationData.theme, presentationData.strings.BoostGift_Prize_Stars, presentationData.strings.BoostGift_CreateGiveawayInfo, state.mode == .starsGiveaway))
     case let .prepaid(prepaidGiveaway):
@@ -785,8 +782,8 @@ private func createGiveawayControllerEntries(
     }
     
     if case .generic = subject, case .starsGiveaway = state.mode, !starsGiveawayOptions.isEmpty {
-        let selectedOption = starsGiveawayOptions.first(where: { $0.giveawayOption.count == state.stars })!
-        entries.append(.starsHeader(presentationData.theme, presentationData.strings.BoostGift_Stars_Title.uppercased(), presentationData.strings.BoostGift_Stars_Boosts(selectedOption.giveawayOption.yearlyBoosts).uppercased()))
+        let yearlyBoosts = starsGiveawayOptions.first(where: { $0.giveawayOption.count == state.stars })?.giveawayOption.yearlyBoosts ?? 0
+        entries.append(.starsHeader(presentationData.theme, presentationData.strings.BoostGift_Stars_Title.uppercased(), yearlyBoosts > 0 ? presentationData.strings.BoostGift_Stars_Boosts(yearlyBoosts).uppercased() : ""))
         
         var i: Int32 = 0
         for product in starsGiveawayOptions {
@@ -803,7 +800,7 @@ private func createGiveawayControllerEntries(
                 starsPerUser = product.giveawayOption.count / Int64(state.winners)
             }
             let subtitle = presentationData.strings.BoostGift_Stars_PerUser("\(starsPerUser)").string
-            let label = product.storeProduct.price
+            let label = ""
             
             let isSelected = product.giveawayOption.count == state.stars
             entries.append(.stars(i, presentationData.theme, Int32(product.giveawayOption.count), giftTitle, subtitle, label, isSelected, maxWinners))
@@ -811,11 +808,11 @@ private func createGiveawayControllerEntries(
             i += 1
         }
         
-        if !state.starsExpanded {
+        if !state.starsExpanded && starsGiveawayOptions.contains(where: { $0.giveawayOption.isExtended }) {
             entries.append(.starsMore(presentationData.theme, presentationData.strings.BoostGift_Stars_ShowMoreOptions))
         }
         
-        entries.append(.starsInfo(presentationData.theme, presentationData.strings.BoostGift_Stars_Info))
+        entries.append(.starsInfo(presentationData.theme, giveawayText(presentationData.strings, "Призовой фонд спишется с вашего баланса звёзд. Если победителей окажется меньше, остаток вернётся.", "The prize fund is paid from your Stars balance. If there are fewer winners, the rest is returned.")))
     }
     
     let appendDurationEntries = {
@@ -897,7 +894,7 @@ private func createGiveawayControllerEntries(
         case .gift:
             boostCount = Int32(state.peers.count) * 4
         case .starsGiveaway:
-            boostCount = Int32(state.stars) / 500
+            boostCount = 0
         }
         
         entries.append(.channelsHeader(presentationData.theme, isGroup ? presentationData.strings.BoostGift_GroupsAndChannelsTitle.uppercased() : presentationData.strings.BoostGift_ChannelsAndGroupsTitle.uppercased()))
@@ -905,7 +902,7 @@ private func createGiveawayControllerEntries(
         let channels = [peerId] + state.channels
         for channelId in channels {
             if let channel = peers[channelId] {
-                entries.append(.channel(index, presentationData.theme, channel, channel.id == peerId ? boostCount : nil, false))
+                entries.append(.channel(index, presentationData.theme, channel, channel.id == peerId && boostCount > 0 ? boostCount : nil, false))
             }
             index += 1
         }
@@ -1051,6 +1048,7 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
         initialSubscriptions = 5
         initialStars = 500
         initialWinners = 5
+        initialMode = .starsGiveaway
     }
     let currentTime = Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)
     
@@ -1082,6 +1080,7 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
     let starsValue = Atomic<[StarsGiveawayProduct]?>(value: nil)
 
     var buyActionImpl: (() -> Void)?
+    var startStarsGiveawayImpl: ((CreateGiveawayControllerState, Bool) -> Void)?
     var openPeersSelectionImpl: (() -> Void)?
     var openChannelsSelectionImpl: (() -> Void)?
     var openCountriesSelectionImpl: (() -> Void)?
@@ -1157,19 +1156,12 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
         return (gifts, defaultPrice)
     }
     
-    let starsGiveawayOptions: Signal<[StarsGiveawayProduct], NoError> = combineLatest(
-        .single([]) |> then(context.engine.payments.starsGiveawayOptions()),
-        context.inAppPurchaseManager?.availableProducts ?? .single([])
-    )
-    |> map { options, products in
-        var result: [StarsGiveawayProduct] = []
-        for option in options {
-            if let product = products.first(where: { $0.id == option.storeProductId }), !product.isSubscription {
-                result.append(StarsGiveawayProduct(giveawayOption: option, storeProduct: product))
-            }
+    let starsGiveawayOptions: Signal<[StarsGiveawayProduct], NoError> = .single([]) |> then(
+        context.engine.payments.starsGiveawayOptions()
+        |> map { options in
+            return options.map { StarsGiveawayProduct(giveawayOption: $0) }
         }
-        return result
-    }
+    )
     
     let previousState = Atomic<CreateGiveawayControllerState?>(value: nil)
     let signal = combineLatest(
@@ -1217,7 +1209,7 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
         case .gift:
             badgeCount = Int32(state.peers.count) * 4
         case .starsGiveaway:
-            badgeCount = Int32(state.stars) / 500
+            badgeCount = 0
         }
         let footerItem = CreateGiveawayFooterItem(theme: presentationData.theme, title: state.mode == .gift ? presentationData.strings.BoostGift_GiftPremium : presentationData.strings.BoostGift_StartGiveaway, badgeCount: badgeCount, isLoading: state.updating, action: {
             if case .prepaid = subject {
@@ -1294,6 +1286,95 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
         controller?.dismiss()
     }
     
+    startStarsGiveawayImpl = { [weak controller] state, isGroup in
+        guard !state.updating else {
+            return
+        }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let strings = presentationData.strings
+        
+        let showError: (String) -> Void = { text in
+            presentControllerImpl?(textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: strings.Common_OK, action: {})]))
+        }
+        
+        guard let options = starsValue.with({ $0 }), let option = options.first(where: { $0.giveawayOption.count == state.stars })?.giveawayOption else {
+            showError(giveawayText(strings, "Розыгрыши звёзд пока недоступны для этого аккаунта.", "Stars giveaways are not available for this account yet."))
+            return
+        }
+        if let balance = context.starsContext?.currentState?.balance, balance.value < option.count {
+            showError(giveawayText(strings, "Не хватает звёзд: нужно \(option.count), на балансе \(balance.value).", "Not enough Stars: \(option.count) needed, your balance is \(balance.value)."))
+            return
+        }
+        
+        let currentTime = Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)
+        let source: BotPaymentInvoiceSource = .starsGiveaway(stars: option.count, boostPeer: peerId, additionalPeerIds: state.channels.filter { $0 != peerId }, countries: state.countries, onlyNewSubscribers: state.onlyNewEligible, showWinners: state.showWinners, prizeDescription: state.prizeDescription.isEmpty ? nil : state.prizeDescription, randomId: Int64.random(in: 1 ..< .max), untilDate: max(state.time, currentTime + 60), currency: option.currency, amount: option.amount, users: state.winners)
+        
+        let setUpdating: (Bool) -> Void = { value in
+            updateState { state in
+                var updatedState = state
+                updatedState.updating = value
+                return updatedState
+            }
+        }
+        
+        let start: () -> Void = { [weak controller] in
+            guard !stateValue.with({ $0.updating }) else {
+                return
+            }
+            setUpdating(true)
+            
+            let _ = (context.engine.payments.fetchBotPaymentForm(source: source, themeParams: nil)
+            |> mapError { _ -> SendBotPaymentFormError in
+                return .generic
+            }
+            |> mapToSignal { form -> Signal<SendBotPaymentResult, SendBotPaymentFormError> in
+                // The server accepts only this confirmation bound to the issued form; Stars are debited from the balance.
+                let data = "{\"type\":\"telesrv_dev\",\"form_id\":\"\(form.id)\"}"
+                return context.engine.payments.sendBotPaymentForm(source: source, formId: form.id, validatedInfoId: nil, shippingOptionId: nil, tipAmount: nil, credentials: .generic(data: data, saveOnServer: false))
+            }
+            |> deliverOnMainQueue).startStandalone(next: { [weak controller] result in
+                guard case .done = result else {
+                    setUpdating(false)
+                    showError(strings.Premium_Purchase_ErrorUnknown)
+                    return
+                }
+                context.starsContext?.load(force: true)
+                
+                guard let controller, let navigationController = controller.navigationController as? NavigationController else {
+                    return
+                }
+                var controllers = navigationController.viewControllers
+                if let index = controllers.lastIndex(where: { $0 is PeerInfoScreen }) {
+                    controllers.removeLast(controllers.count - index - 1)
+                } else {
+                    controllers.removeAll(where: { $0 === controller })
+                }
+                navigationController.setViewControllers(controllers, animated: true)
+                
+                let tooltipController = UndoOverlayController(presentationData: presentationData, content: .universal(
+                    animation: "StarsBuy",
+                    scale: 0.066,
+                    colors: [:],
+                    title: strings.BoostGift_StarsGiveawayCreated_Title,
+                    text: isGroup ? giveawayText(strings, "Сообщение о розыгрыше появилось в группе.", "The giveaway message is now in the group.") : giveawayText(strings, "Пост о розыгрыше появился в канале.", "The giveaway post is now in the channel."),
+                    customUndoText: nil,
+                    timeout: nil
+                ), elevatedLayout: false, action: { _ in
+                    return true
+                })
+                (controllers.last as? ViewController)?.present(tooltipController, in: .current)
+            }, error: { _ in
+                setUpdating(false)
+                context.starsContext?.load(force: true)
+                showError(giveawayText(strings, "Не удалось запустить розыгрыш. Проверьте, что вы администратор всех выбранных каналов, а звёзд на балансе хватает.", "Couldn't start the giveaway. Check that you are an admin of all selected channels and have enough Stars."))
+            })
+        }
+        
+        presentControllerImpl?(textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: strings.BoostGift_StartConfirmation_Title, text: giveawayText(strings, "С вашего баланса спишется звёзд: \(option.count). Победителей: \(state.winners).", "\(option.count) Stars will be taken from your balance. Winners: \(state.winners)."), actions: [TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {}), TextAlertAction(type: .defaultAction, title: strings.BoostGift_StartConfirmation_Start, action: {
+            start()
+        })]))
+    }
+    
     buyActionImpl = { [weak controller] in
         let isGroup = isGroupValue.with { $0 }
         
@@ -1303,13 +1384,15 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
                      
         switch subject {
         case .generic:
+            if case .starsGiveaway = state.mode {
+                startStarsGiveawayImpl?(state, isGroup)
+                return
+            }
             guard let products = productsValue.with({ $0 }), !products.isEmpty else {
                 return
             }
             var selectedProduct: PremiumGiftProduct?
-            var selectedStarsProduct: StarsGiveawayProduct?
             let selectedMonths = state.selectedMonths ?? 12
-            let selectedStars = state.stars
             switch state.mode {
             case .giveaway:
                 if let product = products.first(where: { $0.months == selectedMonths && $0.giftOption.users == state.subscriptions }) {
@@ -1320,12 +1403,7 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
                     selectedProduct = product
                 }
             case .starsGiveaway:
-                guard let starsOptions = starsValue.with({ $0 }), !starsOptions.isEmpty else {
-                    return
-                }
-                if let product = starsOptions.first(where: { $0.giveawayOption.count == selectedStars }) {
-                    selectedStarsProduct = product
-                }
+                return
             }
             
             if [.gift, .giveaway].contains(state.mode) {
@@ -1371,15 +1449,7 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
                 quantity = Int32(state.peers.count)
                 storeProduct = selectedProduct.storeProduct
             case .starsGiveaway:
-                guard let selectedStarsProduct else {
-                    return
-                }
-                let (currency, amount) = selectedStarsProduct.storeProduct.priceCurrencyAndAmount
-                let currentTime = Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)
-                let untilDate = max(state.time, currentTime + 60)
-                purpose = .starsGiveaway(stars: selectedStarsProduct.giveawayOption.count, boostPeer: peerId, additionalPeerIds: state.channels.filter { $0 != peerId }, countries: state.countries, onlyNewSubscribers: state.onlyNewEligible, showWinners: state.showWinners, prizeDescription: state.prizeDescription.isEmpty ? nil : state.prizeDescription, randomId: Int64.random(in: .min ..< .max), untilDate: untilDate, currency: currency, amount: amount, users: state.winners)
-                quantity = 1
-                storeProduct = selectedStarsProduct.storeProduct
+                return
             }
             
             guard let storeProduct else {

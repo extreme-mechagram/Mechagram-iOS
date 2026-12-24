@@ -1565,8 +1565,8 @@ private func boostsEntries(
     entries.append(.boostLinkInfo(presentationData.theme, isGroup ? presentationData.strings.Stats_Boosts_Group_LinkInfo : presentationData.strings.Stats_Boosts_LinkInfo))
     
     if giveawayAvailable {
-        entries.append(.boostGifts(presentationData.theme, presentationData.strings.Stats_Boosts_GetBoosts))
-        entries.append(.boostGiftsInfo(presentationData.theme, isGroup ? presentationData.strings.Stats_Boosts_Group_GetBoostsInfo : presentationData.strings.Stats_Boosts_GetBoostsInfo))
+        entries.append(.boostGifts(presentationData.theme, presentationData.strings.BoostGift_CreateGiveaway))
+        entries.append(.boostGiftsInfo(presentationData.theme, presentationData.strings.baseLanguageCode == "ru" ? "Разыграйте звёзды со своего баланса среди участников." : "Give away Stars from your balance among the members."))
     }
     return entries
 }
@@ -2147,6 +2147,13 @@ public func channelStatsController(
     )
     
     let longLoadingSignal: Signal<Bool, NoError> = .single(false) |> then(.single(true) |> delay(2.0, queue: Queue.mainQueue()))
+    // Giveaways are offered only to accounts for which the server returns prize options.
+    let giveawayOptionsAvailable: Signal<Bool, NoError> = .single(false) |> then(
+        context.engine.payments.starsGiveawayOptions()
+        |> map { !$0.isEmpty }
+    )
+    let longLoadingAndGiveaway: Signal<(Bool, Bool), NoError> = combineLatest(longLoadingSignal, giveawayOptionsAvailable)
+    |> map { ($0, $1) }
     let previousData = Atomic<ChannelStats?>(value: nil)
 
     let presentationData = updatedPresentationData?.signal ?? context.sharedContext.presentationData
@@ -2165,10 +2172,11 @@ public func channelStatsController(
         starsState.get(),
         starsTransactions.state,
         peerData,
-        longLoadingSignal
+        longLoadingAndGiveaway
     )
     |> deliverOnMainQueue
-    |> map { presentationData, state, peer, data, messageView, stories, boostData, boostersState, giftsState, revenueState, revenueTransactions, starsState, starsTransactions, peerData, longLoading -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, state, peer, data, messageView, stories, boostData, boostersState, giftsState, revenueState, revenueTransactions, starsState, starsTransactions, peerData, longLoadingAndGiveaway -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        let (longLoading, giveawayOptionsAvailable) = longLoadingAndGiveaway
         let (canViewStats, adsRestricted, _, _) = peerData
         var canViewRevenue = peerData.2
         var canViewStarsRevenue = peerData.3
@@ -2290,7 +2298,7 @@ public func channelStatsController(
         }
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: title, leftNavigationButton: leftNavigationButton, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back), animateChanges: true)
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: channelStatsControllerEntries(presentationData: presentationData, state: state, peer: peer, data: data, messages: messages, stories: stories, interactions: interactions, boostData: boostData, boostersState: boostersState, giftsState: giftsState, giveawayAvailable: premiumConfiguration.giveawayGiftsPurchaseAvailable, isGroup: isGroup, boostsOnly: boostsOnly, revenueState: revenueState?.stats, revenueTransactions: revenueTransactions, starsState: starsState?.stats, starsTransactions: starsTransactions, adsRestricted: adsRestricted, premiumConfiguration: premiumConfiguration, monetizationConfiguration: monetizationConfiguration, canViewRevenue: canViewRevenue, canViewStarsRevenue: canViewStarsRevenue, canJoinRefPrograms: canJoinRefPrograms), style: .blocks, emptyStateItem: emptyStateItem, headerItem: headerItem, crossfadeState: previous == nil, animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: channelStatsControllerEntries(presentationData: presentationData, state: state, peer: peer, data: data, messages: messages, stories: stories, interactions: interactions, boostData: boostData, boostersState: boostersState, giftsState: giftsState, giveawayAvailable: premiumConfiguration.giveawayGiftsPurchaseAvailable && giveawayOptionsAvailable, isGroup: isGroup, boostsOnly: boostsOnly, revenueState: revenueState?.stats, revenueTransactions: revenueTransactions, starsState: starsState?.stats, starsTransactions: starsTransactions, adsRestricted: adsRestricted, premiumConfiguration: premiumConfiguration, monetizationConfiguration: monetizationConfiguration, canViewRevenue: canViewRevenue, canViewStarsRevenue: canViewStarsRevenue, canJoinRefPrograms: canJoinRefPrograms), style: .blocks, emptyStateItem: emptyStateItem, headerItem: headerItem, crossfadeState: previous == nil, animateChanges: false)
         
         return (controllerState, (listState, arguments))
     }
