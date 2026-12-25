@@ -234,6 +234,8 @@ public struct ProfileSnapshot: Equatable {
     public var isMediaOnly: Bool = false
     /// My Profile (slice 7b, today's `isMyProfile`): the user layout without the contact rows, the rows' own menus.
     public var isMyProfile: Bool = false
+    /// The user subscribes to Mechagram Premium: its mark after the others, in the place of the Premium star.
+    public var isPlusSubscriber: Bool = false
     /// A media-only page's title kind (its avatar: Saved Messages' or My Notes' icon, else the saved peer's).
     public var savedMessagesTitle: ProfileSavedMessagesTitle?
 

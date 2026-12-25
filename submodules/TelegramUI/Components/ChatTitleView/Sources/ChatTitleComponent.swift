@@ -687,6 +687,7 @@ public final class ChatTitleComponent: Component {
             var titleCredibilityIcon: ChatTitleCredibilityIcon = .none
             var titleVerifiedIcon: ChatTitleCredibilityIcon = .none
             var titleStatusIcon: ChatTitleCredibilityIcon = .none
+            var titleIsPlusSubscriber = false
             var hidesGlass = false
             var isEnabled = true
             switch component.content {
@@ -775,6 +776,7 @@ public final class ChatTitleComponent: Component {
                             if peer.isVerified {
                                 titleCredibilityIcon = .verified
                             }
+                            titleIsPlusSubscriber = MechagramPlus.shared.decoration(peerId: peer.id) != nil
                             if let verificationIconFileId = peer.verificationIconFileId {
                                 titleVerifiedIcon = .emojiStatus(PeerEmojiStatus(content: .emoji(fileId: verificationIconFileId), expirationDate: nil))
                             }
@@ -1324,7 +1326,11 @@ public final class ChatTitleComponent: Component {
             }
             
             var credibilityIconSize: CGSize?
-            if let titleCredibilityIcon = mapTitleIcon(titleCredibilityIcon) {
+            var titleCredibilityContent = mapTitleIcon(titleCredibilityIcon)
+            if titleIsPlusSubscriber && (titleCredibilityIcon == .none || titleCredibilityIcon == .premium) {
+                titleCredibilityContent = .image(image: MechagramPlusBadge.status, tintColor: nil)
+            }
+            if let titleCredibilityIcon = titleCredibilityContent {
                 let credibilityIcon: ComponentView<Empty>
                 if let current = self.credibilityIcon {
                     credibilityIcon = current

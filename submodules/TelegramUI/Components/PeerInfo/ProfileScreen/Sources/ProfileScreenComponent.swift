@@ -13,6 +13,7 @@ import ContextUI
 import TextFormat
 import TelegramStringFormatting
 import PeerInfoCommon
+import AvatarNode
 import EncryptionKeyVisualization
 import PeerInfoData
 import PeerInfoPaneNode
@@ -1054,6 +1055,14 @@ final class ProfileScreenComponent: Component {
             }
             self.headerView.onBadgeTap = { [weak self] badgeView in
                 self?.badgeTapped(badgeView)
+            }
+            self.headerView.onPlusTap = { [weak self] in
+                guard let self, let context = self.component?.context else {
+                    return
+                }
+                presentMechagramPlusInfo(context: context, name: self.snapshot?.title, more: {
+                    MechagramPlusScreen.present(context: context)
+                })
             }
             self.headerView.onStatusTap = { [weak self] in
                 // A topic's subtitle pill: the group's chat (slice 5d).

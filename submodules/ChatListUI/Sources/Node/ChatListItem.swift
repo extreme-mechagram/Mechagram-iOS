@@ -2040,6 +2040,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 let _ = apply(false, false)
             }
         })
+        NotificationCenter.default.addObserver(self, selector: #selector(self.mechagramPlusDidChange), name: mechagramPlusChanged, object: nil)
         
         self.contextContainer.shouldBegin = { [weak self] location in
             guard let strongSelf = self, let item = strongSelf.item else {
@@ -2089,6 +2090,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
 
     deinit {
         self.cachedDataDisposable.dispose()
+    }
+    
+    @objc private func mechagramPlusDidChange() {
+        if let layoutParams = self.layoutParams {
+            let (_, apply) = self.asyncLayout()(layoutParams.0, layoutParams.6, layoutParams.1, layoutParams.2, layoutParams.3, layoutParams.4, layoutParams.5)
+            let _ = apply(false, false)
+        }
     }
     
     override public func secondaryAction(at point: CGPoint) {
@@ -2798,6 +2806,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             var dateAttributedString: NSAttributedString?
             var titleAttributedString: NSAttributedString?
             var titleBadgeText: String?
+            /// The user whose own name the title is.
+            var titlePlusPeerId: EnginePeer.Id?
+            var plusDecoration: MechagramPlusDecoration?
             var badgeContent = ChatListBadgeContent.none
             var mentionBadgeContent = ChatListBadgeContent.none
             var statusState = ChatListStatusNodeState.none
@@ -3673,6 +3684,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                     textColor = theme.titleColor
                                 }
                                 titleAttributedString = NSAttributedString(string: displayTitle, font: titleFont, textColor: textColor)
+                                titlePlusPeerId = itemPeer.chatOrMonoforumMainPeer?.id
                                 
                                 if case let .channel(channel) = itemPeer.peer, channel.flags.contains(.isMonoforum) {
                                     titleBadgeText = item.presentationData.strings.ChatList_MonoforumLabel
@@ -3706,6 +3718,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             titleBadgeText = item.presentationData.strings.ChatList_MonoforumLabel
                         }
                         titleAttributedString = NSAttributedString(string: displayTitle, font: titleFont, textColor: textColor)
+                        titlePlusPeerId = itemPeer.chatOrMonoforumMainPeer?.id
                     }
                 case .group:
                     titleAttributedString = NSAttributedString(string: item.presentationData.strings.ChatList_ArchivedChatsTitle, font: titleFont, textColor: theme.titleColor)
@@ -3996,6 +4009,22 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     if let verificationIconFileId = peer.verificationIconFileId {
                         currentVerifiedIconContent = .animation(content: .customEmoji(fileId: verificationIconFileId), size: CGSize(width: 32.0, height: 32.0), placeholderColor: item.presentationData.theme.list.mediaPlaceholderColor, themeColor: item.presentationData.theme.list.itemAccentColor, loopMode: .count(0))
                     }
+                }
+            }
+            if let titlePlusPeerId, let decoration = MechagramPlus.shared.decoration(peerId: titlePlusPeerId) {
+                plusDecoration = decoration
+                if let firstColor = decoration.firstColor, let title = titleAttributedString {
+                    titleAttributedString = NSAttributedString(string: title.string, font: titleFont, textColor: firstColor)
+                }
+                switch currentCredibilityIconContent {
+                case nil, .premium:
+                    currentCredibilityIconContent = .image(image: MechagramPlusBadge.status, tintColor: nil)
+                case .verified:
+                    if let title = titleAttributedString {
+                        titleAttributedString = MechagramPlusBadge.appended(to: title, font: titleFont)
+                    }
+                default:
+                    break
                 }
             }
             if case let .peer(peerData) = item.content, peerData.isSideListAllThreadsItem {
@@ -5000,6 +5029,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     
                     let _ = titleApply()
+                    MechagramPlusNameLayer.update(textNode: strongSelf.titleNode, decoration: plusDecoration)
                     let titleTwin = titleTwinApply?()
                     strongSelf.titleTint.apply(node: strongSelf.titleNode, twin: titleTwin, twinTextNode: titleTwin, enabled: item.tintsText, tint: tintedTitle.tint, size: titleLayout.size, transition: tintTransition)
                     let _ = badgeApply(animateBadges, !isMuted)

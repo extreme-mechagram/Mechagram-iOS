@@ -2688,6 +2688,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         var currentCredibilityIcon: (EmojiStatusComponent.Content, UIColor?)?
+        var plusDecoration: MechagramPlusDecoration?
+        var authorNameHasPlusBadge = false
         // The author's third-party verification icon, drawn left of the name. A channel's own posts carry no badges
         // beside its name (the chat header shows them), so it is the effective author's only.
         var authorVerificationIconFileId: Int64?
@@ -2832,6 +2834,17 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 } else if effectiveAuthor.isPremium {
                     currentCredibilityIcon = (.premium(color: color.withMultipliedAlpha(0.4)), nil)
                 }
+                if let decoration = MechagramPlus.shared.decoration(peerId: effectiveAuthor.id) {
+                    plusDecoration = decoration
+                    switch currentCredibilityIcon?.0 {
+                    case nil, .premium:
+                        currentCredibilityIcon = (.image(image: MechagramPlusBadge.status, tintColor: nil), nil)
+                    case .verified, .animation:
+                        authorNameHasPlusBadge = true
+                    default:
+                        break
+                    }
+                }
             }
             if let rawAuthorNameColor = authorNameColor {
                 var dimColors = false
@@ -2848,6 +2861,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     rawAuthorNameColor.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
                     authorNameColor = UIColor(hue: hue, saturation: saturation * 0.7, brightness: min(1.0, brightness * 1.2), alpha: 1.0)
                 }
+            }
+            if let firstColor = plusDecoration?.firstColor {
+                authorNameColor = firstColor
             }
             if let authorVerificationIconFileId {
                 // A template emoji takes the colour the name is drawn in (the sender's name colour, the outgoing accent),
@@ -3138,7 +3154,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     attributedString = mutableString
                     viaSuffix = botString
                 } else if let authorNameString = authorNameString, let authorNameColor = authorNameColor {
-                    attributedString = NSAttributedString(string: authorNameString, font: nameFont, textColor: authorNameColor)
+                    let nameString = NSAttributedString(string: authorNameString, font: nameFont, textColor: authorNameColor)
+                    attributedString = authorNameHasPlusBadge ? MechagramPlusBadge.appended(to: nameString, font: nameFont) : nameString
                 } else if let inlineBotNameString = inlineBotNameString {
                     let bodyAttributes = MarkdownAttributeSet(font: inlineBotPrefixFont, textColor: inlineBotNameColor)
                     let boldAttributes = MarkdownAttributeSet(font: nameFont, textColor: inlineBotNameColor)
@@ -4313,6 +4330,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 authorNameColor: authorNameColor,
                 layoutConstants: layoutConstants,
                 currentCredibilityIcon: currentCredibilityIcon,
+                plusDecoration: plusDecoration,
                 authorVerificationIcon: authorVerificationIcon,
                 rankBadgeNodeSizeApply: rankBadgeNodeSizeApply,
                 ephemeralBadgeNodeSizeApply: ephemeralBadgeNodeSizeApply,
@@ -4398,6 +4416,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         authorNameColor: UIColor?,
         layoutConstants: ChatMessageItemLayoutConstants,
         currentCredibilityIcon: (EmojiStatusComponent.Content, UIColor?)?,
+        plusDecoration: MechagramPlusDecoration?,
         authorVerificationIcon: EmojiStatusComponent.Content?,
         rankBadgeNodeSizeApply: (CGSize, () -> TextNode?, UIColor?),
         ephemeralBadgeNodeSizeApply: (CGSize, CGSize, () -> TextNode?),
@@ -4823,6 +4842,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             } else {
                 animation.animator.updateFrame(layer: nameNode.layer, frame: nameNodeFrame, completion: nil)
             }
+            MechagramPlusNameLayer.update(textNode: nameNode, decoration: plusDecoration)
             
             strongSelf.applyBubblelessHeaderTime(bubblelessHeaderTime, nameNodeFrame: nameNodeFrame, animation: animation)
             if item.bubbleStyle.isBubbleless {
@@ -8127,6 +8147,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     emojiFileId = content.fileId.id
                 case .premium:
                     break
+                case .image:
+                    presentMechagramPlusInfo(context: item.context, name: EnginePeer(peer).compactDisplayTitle)
+                    return
                 default:
                     return
                 }

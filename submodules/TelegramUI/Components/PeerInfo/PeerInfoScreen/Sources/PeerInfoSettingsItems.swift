@@ -3,6 +3,7 @@ import UIKit
 import Display
 import AccountContext
 import PeerInfoCommon
+import AvatarNode
 import TelegramPresentationData
 import TelegramCore
 import PhoneNumberFormat
@@ -337,6 +338,9 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         }))
     }
     if isStarsTransferAvailable(context: context) {
+        items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 108, label: .text(""), additionalBadgeLabel: presentationData.strings.Settings_New, text: "Mechagram Premium", icon: MechagramPlusBadge.settings, action: {
+            interaction.openSettings(.mechagramPlus)
+        }))
         items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 106, label: .text(""), additionalBadgeLabel: presentationData.strings.Settings_New, text: "Mechagram Market", icon: PresentationResourcesSettings.premiumGift, action: {
             interaction.openSettings(.giftMarket)
         }))

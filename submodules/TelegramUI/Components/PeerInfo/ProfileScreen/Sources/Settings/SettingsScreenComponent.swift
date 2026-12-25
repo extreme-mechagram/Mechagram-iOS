@@ -1,4 +1,5 @@
 import Foundation
+import PeerInfoCommon
 import UIKit
 import Display
 import SwiftSignalKit
@@ -110,6 +111,11 @@ final class SettingsScreenComponent: Component {
             }
             self.core.headerView.onBadgeTap = { [weak self] badgeView in
                 self?.controller?.openEmojiStatusPicker(sourceView: badgeView)
+            }
+            self.core.headerView.onPlusTap = { [weak self] in
+                if let context = self?.component?.context {
+                    MechagramPlusScreen.present(context: context)
+                }
             }
             // The rating's level (today's `starRating` → `ProfileLevelInfoScreen`).
             self.core.headerView.onLevelTap = { [weak self] in

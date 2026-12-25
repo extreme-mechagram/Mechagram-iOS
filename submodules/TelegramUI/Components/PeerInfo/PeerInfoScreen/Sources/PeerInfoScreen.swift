@@ -185,6 +185,7 @@ enum PeerInfoSettingsSection {
     case premiumGift
     case giftMarket
     case dailyQuests
+    case mechagramPlus
     case passport
     case watch
     case support

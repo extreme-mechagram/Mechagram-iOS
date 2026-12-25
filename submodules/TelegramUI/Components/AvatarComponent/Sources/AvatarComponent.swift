@@ -136,6 +136,13 @@ public final class AvatarComponent: Component {
         private let contentView: UIView
         private let imageLayer: AvatarComponentImageLayer
         private var icon: ComponentView<Empty>?
+        /// The Mechagram Premium frame around the avatar.
+        private var plusFrameLayer: MechagramPlusFrameLayer?
+        public var plusFrameAlpha: CGFloat = 1.0 {
+            didSet {
+                self.plusFrameLayer?.opacity = Float(self.plusFrameAlpha)
+            }
+        }
 
         private var component: AvatarComponent?
         private weak var state: EmptyComponentState?
@@ -163,10 +170,23 @@ public final class AvatarComponent: Component {
             self.contentView.accessibilityIgnoresInvertColors = true
             self.contentView.layer.addSublayer(self.imageLayer)
             self.addSubview(self.contentView)
+            NotificationCenter.default.addObserver(self, selector: #selector(self.updatePlusFrame), name: mechagramPlusChanged, object: nil)
         }
 
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
+        }
+
+        @objc private func updatePlusFrame() {
+            var frameId: String?
+            if let component = self.component, component.clipStyle == .round, component.overrideImage == nil, component.icon == nil {
+                frameId = MechagramPlus.shared.decoration(peerId: component.peer?.id)?.frameId
+            }
+            if frameId == nil && self.plusFrameLayer == nil {
+                return
+            }
+            self.plusFrameLayer = MechagramPlusFrameLayer.update(self.plusFrameLayer, above: self.contentView.layer, frameId: frameId, size: self.contentView.bounds.size)
+            self.plusFrameLayer?.opacity = Float(self.plusFrameAlpha)
         }
 
         func update(component: AvatarComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
@@ -252,6 +272,7 @@ public final class AvatarComponent: Component {
             }
 
             self.displayPlaceholderIfNeeded(synchronously: displaySynchronously)
+            self.updatePlusFrame()
 
             return size
         }

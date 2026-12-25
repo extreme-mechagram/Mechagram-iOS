@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import PeerInfoCommon
 import Display
 import AccountContext
 import GiftStoreScreen
@@ -166,6 +167,8 @@ extension PeerInfoScreenNode {
             // Stars gift listings must stay fresh for the collection picker of the market.
             let _ = self.context.engine.payments.keepStarGiftsUpdated().start()
             push(GiftStoreScreen(context: self.context, peerId: self.context.account.peerId, gift: nil))
+        case .mechagramPlus:
+            MechagramPlusScreen.present(context: self.context)
         case .dailyQuests:
             let navigation = UINavigationController(rootViewController: DailyQuestsViewController(context: self.context))
             self.context.sharedContext.applicationBindings.presentNativeController(navigation)

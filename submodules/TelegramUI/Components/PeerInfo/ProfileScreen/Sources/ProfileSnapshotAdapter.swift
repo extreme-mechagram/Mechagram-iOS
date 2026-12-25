@@ -1,4 +1,5 @@
 import Foundation
+import AvatarNode
 import UIKit
 import TelegramCore
 import TelegramPresentationData
@@ -211,6 +212,7 @@ extension ProfileSnapshot {
             )
         )
         self.hasCommunity = data.linkedCommunityData != nil
+        self.isPlusSubscriber = MechagramPlus.shared.decoration(peerId: user.id) != nil
         self.firstName = user.firstName ?? ""
         self.lastName = user.lastName ?? ""
         self.canEdit = profileCanEdit(isDeleted: user.isDeleted, isBot: user.botInfo != nil, isEditableBot: user.botInfo?.flags.contains(.canEdit) ?? false, isContact: data.isContact)

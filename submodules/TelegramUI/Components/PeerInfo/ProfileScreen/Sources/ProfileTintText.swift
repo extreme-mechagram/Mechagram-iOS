@@ -3,6 +3,7 @@ import UIKit
 import Display
 import ComponentFlow
 import MultilineTextComponent
+import AvatarNode
 import ProfileModel
 
 /// One line of the header (a line of the name, the title line, the status, the open tab's status, a pill's text) whose
@@ -24,6 +25,9 @@ final class ProfileTintText: UIView {
     private let tintText = ComponentView<Empty>()
     private var emojiText: ComponentView<Empty>?
     private var textSize = CGSize()
+    /// The Mechagram Premium colours running through the text.
+    private var shimmerLayer: MechagramPlusNameLayer?
+    private var shimmerColors: (first: UIColor, second: UIColor)?
     /// The first font: the label's baseline is placed from its metrics.
     private var font: UIFont?
     private var explicitIsAccessibilityElement = true
@@ -185,6 +189,18 @@ final class ProfileTintText: UIView {
         return result
     }
 
+    /// After `update`; without both colours the text is plain.
+    func setShimmer(first: UIColor?, second: UIColor?) {
+        if let first, let second {
+            self.shimmerColors = (first, second)
+            self.setNeedsLayout()
+        } else if self.shimmerColors != nil {
+            self.shimmerColors = nil
+            self.shimmerLayer?.removeFromSuperlayer()
+            self.shimmerLayer = nil
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         var y = floorToScreenPixels((self.bounds.height - self.textSize.height) / 2.0)
@@ -216,5 +232,14 @@ final class ProfileTintText: UIView {
         let frame = CGRect(origin: CGPoint(x: x, y: y), size: self.textSize)
         self.tintText.view?.frame = frame
         self.emojiText?.view?.frame = frame
+        if let shimmerColors = self.shimmerColors, frame.width > 0.0, frame.height > 0.0, let layout = (self.tintText.view as? MultilineTextComponent.View)?.cachedLayout {
+            let shimmerLayer = self.shimmerLayer ?? MechagramPlusNameLayer()
+            if self.shimmerLayer == nil {
+                self.shimmerLayer = shimmerLayer
+                self.layer.addSublayer(shimmerLayer)
+            }
+            shimmerLayer.frame = frame
+            shimmerLayer.update(layout: layout, size: frame.size, first: shimmerColors.first, second: shimmerColors.second)
+        }
     }
 }

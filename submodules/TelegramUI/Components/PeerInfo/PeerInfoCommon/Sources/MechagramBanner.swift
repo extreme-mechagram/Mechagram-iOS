@@ -25,7 +25,7 @@ public func mechagramBannerKey(peerId: EnginePeer.Id?) -> String? {
     return nil
 }
 
-private func bannerRequest(path: String, method: String, headers: [String: String], body: Data?, hostIndex: Int, completion: @escaping (Data?, Int) -> Void) {
+func bannerRequest(path: String, method: String, headers: [String: String], body: Data?, hostIndex: Int, completion: @escaping (Data?, Int) -> Void) {
     guard hostIndex < bannerHosts.count, let url = URL(string: bannerHosts[hostIndex] + bannerPath + path) else {
         DispatchQueue.main.async {
             completion(nil, 0)
@@ -47,6 +47,32 @@ private func bannerRequest(path: String, method: String, headers: [String: Strin
             bannerRequest(path: path, method: method, headers: headers, body: body, hostIndex: hostIndex + 1, completion: completion)
         }
     }).resume()
+}
+
+/// The data that signs a request to our services, the same a bot's web app gets; nil when it could not be had.
+func mechagramSignIn(context: AccountContext) -> Signal<String?, NoError> {
+    return context.engine.peers.resolvePeerByName(name: bannerBotName, referrer: nil)
+    |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
+        if case let .result(peer) = result {
+            return .single(peer)
+        }
+        return .complete()
+    }
+    |> take(1)
+    |> mapToSignal { peer -> Signal<String?, NoError> in
+        guard let peer else {
+            return .single(nil)
+        }
+        return context.engine.messages.requestWebView(peerId: peer.id, botId: peer.id, url: "https://mechagram.dev/" + bannerPath, payload: nil, themeParams: nil, fromMenu: true, replyToMessageId: nil, threadId: nil)
+        |> map { result -> String? in
+            return mechagramSignedData(webViewUrl: result.url)
+        }
+        |> `catch` { _ -> Signal<String?, NoError> in
+            return .single(nil)
+        }
+        |> take(1)
+    }
+    |> deliverOnMainQueue
 }
 
 /// The cover picture behind a profile's avatar. It ends above the name and fades out towards its bottom.
@@ -175,29 +201,7 @@ public final class MechagramBannerEditor: NSObject {
     }
 
     private func signedData() -> Signal<String?, NoError> {
-        let context = self.context
-        return context.engine.peers.resolvePeerByName(name: bannerBotName, referrer: nil)
-        |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
-            if case let .result(peer) = result {
-                return .single(peer)
-            }
-            return .complete()
-        }
-        |> take(1)
-        |> mapToSignal { peer -> Signal<String?, NoError> in
-            guard let peer else {
-                return .single(nil)
-            }
-            return context.engine.messages.requestWebView(peerId: peer.id, botId: peer.id, url: "https://mechagram.dev/" + bannerPath, payload: nil, themeParams: nil, fromMenu: true, replyToMessageId: nil, threadId: nil)
-            |> map { result -> String? in
-                return mechagramSignedData(webViewUrl: result.url)
-            }
-            |> `catch` { _ -> Signal<String?, NoError> in
-                return .single(nil)
-            }
-            |> take(1)
-        }
-        |> deliverOnMainQueue
+        return mechagramSignIn(context: self.context)
     }
 
     /// `picture` nil removes the banner.

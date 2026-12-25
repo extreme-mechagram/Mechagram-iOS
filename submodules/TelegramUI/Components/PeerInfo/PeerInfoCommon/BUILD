@@ -20,6 +20,8 @@ swift_library(
         "//submodules/ContextUI",
         "//submodules/Display",
         "//submodules/InviteLinksUI",
+        "//submodules/LocalizedPeerData",
+        "//submodules/MapResourceToAvatarSizes",
         "//submodules/PresentationDataUtils",
         "//submodules/TelegramUI/Components/SendInviteLinkScreen",
         "//submodules/SSignalKit/SwiftSignalKit",

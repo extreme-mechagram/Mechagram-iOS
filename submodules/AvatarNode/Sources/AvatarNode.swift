@@ -1159,6 +1159,17 @@ public final class AvatarNode: ASDisplayNode {
     
     private var loadingStatuses = Bag<Disposable>()
     
+    private var plusPeerId: EnginePeer.Id?
+    private var plusFrameLayer: MechagramPlusFrameLayer?
+    /// A given Mechagram Premium frame ("" for none) in the place of the peer's own.
+    public var plusFrameOverride: String? {
+        didSet {
+            if self.plusFrameOverride != oldValue {
+                self.updatePlusFrame()
+            }
+        }
+    }
+    
     public struct StoryStats: Equatable {
         public var totalCount: Int
         public var unseenCount: Int
@@ -1233,6 +1244,8 @@ public final class AvatarNode: ASDisplayNode {
                 return
             }
             self.updateStoryIndicator(transition: .immediate)
+            self.updatePlusFrame()
+            NotificationCenter.default.addObserver(self, selector: #selector(self.plusDidChange), name: mechagramPlusChanged, object: nil)
         }
         
         self.addSubnode(self.contentNode)
@@ -1266,6 +1279,44 @@ public final class AvatarNode: ASDisplayNode {
         self.contentNode.updateSize(size: size)
         
         self.updateStoryIndicator(transition: .immediate)
+        self.updatePlusFrame()
+    }
+    
+    @objc private func plusDidChange() {
+        self.updatePlusFrame()
+    }
+    
+    private func setPlusPeer(_ peer: EnginePeer?, overrideImage: AvatarNodeImageOverride?, clipStyle: AvatarNodeClipStyle) {
+        var isPhoto = true
+        switch overrideImage {
+        case nil, .some(.none), .image:
+            break
+        default:
+            isPhoto = false
+        }
+        if case .round = clipStyle, isPhoto {
+            self.plusPeerId = peer?.id
+        } else {
+            self.plusPeerId = nil
+        }
+        self.updatePlusFrame()
+    }
+    
+    /// The Mechagram Premium frame around the avatar.
+    private func updatePlusFrame() {
+        guard Thread.isMainThread, self.isNodeLoaded else {
+            return
+        }
+        var frameId: String?
+        if let plusFrameOverride = self.plusFrameOverride {
+            frameId = plusFrameOverride.isEmpty ? nil : plusFrameOverride
+        } else if let plusPeerId = self.plusPeerId {
+            frameId = MechagramPlus.shared.decoration(peerId: plusPeerId)?.frameId
+        }
+        if frameId == nil && self.plusFrameLayer == nil {
+            return
+        }
+        self.plusFrameLayer = MechagramPlusFrameLayer.update(self.plusFrameLayer, above: self.contentNode.layer, frameId: frameId, size: self.contentNode.bounds.size)
     }
     
     public func playArchiveAnimation() {
@@ -1310,6 +1361,7 @@ public final class AvatarNode: ASDisplayNode {
             displayDimensions: displayDimensions,
             storeUnrounded: storeUnrounded
         )
+        self.setPlusPeer(peer, overrideImage: overrideImage, clipStyle: clipStyle)
     }
     
     public func setPeerV2(
@@ -1336,6 +1388,7 @@ public final class AvatarNode: ASDisplayNode {
             displayDimensions: displayDimensions,
             storeUnrounded: storeUnrounded
         )
+        self.setPlusPeer(peer, overrideImage: overrideImage, clipStyle: clipStyle)
     }
     
     public func setPeer(
@@ -1366,9 +1419,11 @@ public final class AvatarNode: ASDisplayNode {
             storeUnrounded: storeUnrounded,
             cutoutRect: cutoutRect
         )
+        self.setPlusPeer(peer, overrideImage: overrideImage, clipStyle: clipStyle)
     }
     
     public func setCustomLetters(_ letters: [String], explicitColor: AvatarNodeColorOverride? = nil, icon: AvatarNodeExplicitIcon? = nil) {
+        self.setPlusPeer(nil, overrideImage: nil, clipStyle: .round)
         self.contentNode.setCustomLetters(letters, explicitColor: explicitColor, icon: icon)
     }
     

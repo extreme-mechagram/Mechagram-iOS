@@ -154,6 +154,9 @@ final class ProfileHeaderView: UIView {
     private var nameLabels: [ProfileTintText] = []
     private var nameMasks: [CAGradientLayer] = []
     private let badge = ComponentView<Empty>()
+    /// The Mechagram Premium mark, after the others.
+    private let plusBadge = UIButton(type: .custom)
+    var onPlusTap: (() -> Void)?
     /// The name's emoji status, else its badge (the Premium star): Settings' Set Emoji Status row and link open the status
     /// picker there (today's anchor: the credibility icon, the status when one is set).
     var badgeView: UIView? {
@@ -162,6 +165,9 @@ final class ProfileHeaderView: UIView {
         }
         if let view = self.badge.view, !view.isHidden, view.superview != nil {
             return view
+        }
+        if !self.plusBadge.isHidden {
+            return self.plusBadge
         }
         return nil
     }
@@ -240,7 +246,7 @@ final class ProfileHeaderView: UIView {
 
     /// The views beside the name and the status that move with them (the badge, the level).
     var nameFollowers: [UIView] {
-        return [self.verificationMark.view, self.statusMark.view, self.badge.view].compactMap { view in
+        return [self.verificationMark.view, self.statusMark.view, self.badge.view, self.plusBadge as UIView?].compactMap { view in
             guard let view, !view.isHidden else {
                 return nil
             }
@@ -257,9 +263,12 @@ final class ProfileHeaderView: UIView {
         if snapshot.emojiStatusFileId != nil {
             right += ProfileHeaderView.badgeGap + ProfileHeaderView.emojiStatusBadgeSize
         }
-        let credibilitySize = ProfileHeaderView.badgeSize(snapshot.badge)
+        let credibilitySize = ProfileHeaderView.badgeSize(ProfileHeaderView.shownBadge(snapshot))
         if credibilitySize > 0.0 {
             right += (right > 0.0 ? 4.0 : ProfileHeaderView.badgeGap) + credibilitySize
+        }
+        if snapshot.isPlusSubscriber {
+            right += (right > 0.0 ? 4.0 : ProfileHeaderView.badgeGap) + ProfileHeaderView.plusBadgeSize
         }
         return (left, right)
     }
@@ -313,6 +322,13 @@ final class ProfileHeaderView: UIView {
         self.titleLineMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         self.nameContainer.addSubview(self.titleLineLabel)
         self.addSubview(self.nameContainer)
+        self.plusBadge.setImage(MechagramPlusBadge.profile, for: .normal)
+        self.plusBadge.accessibilityLabel = "Подписчик Mechagram Premium"
+        self.plusBadge.isHidden = true
+        self.plusBadge.addAction(UIAction(handler: { [weak self] _ in
+            self?.onPlusTap?()
+        }), for: .touchUpInside)
+        self.addSubview(self.plusBadge)
         self.statusContainer.isUserInteractionEnabled = false
         self.statusContainer.addSubview(self.statusLabel)
         self.paneStatusLabel.alpha = 0.0
@@ -408,6 +424,13 @@ final class ProfileHeaderView: UIView {
 
     static func measure(_ text: String, attributes: [NSAttributedString.Key: Any]) -> CGFloat {
         return ceil(NSAttributedString(string: text, attributes: attributes).boundingRect(with: CGSize(width: 10000.0, height: 100.0), options: [.usesLineFragmentOrigin], context: nil).width)
+    }
+
+    private static let plusBadgeSize: CGFloat = 24.0
+
+    /// The Mechagram Premium mark takes the place of the Premium star.
+    private static func shownBadge(_ snapshot: ProfileSnapshot) -> ProfileBadge? {
+        return snapshot.isPlusSubscriber && snapshot.badge == .premium ? nil : snapshot.badge
     }
 
     static func badgeSize(_ badge: ProfileBadge?) -> CGFloat {
@@ -562,7 +585,9 @@ final class ProfileHeaderView: UIView {
             self.nameMasks.append(mask)
         }
 
-        let badgeSize = ProfileHeaderView.badgeSize(snapshot.badge)
+        let badgeSize = ProfileHeaderView.badgeSize(ProfileHeaderView.shownBadge(snapshot))
+        let plusDecoration = snapshot.isPlusSubscriber ? MechagramPlus.shared.decoration(peerId: peer?.id) : nil
+        let nameColor = plusDecoration?.firstColor ?? colors.name
         let rooms = ProfileHeaderView.markRooms(snapshot)
         var firstLineMinX: CGFloat = 0.0
         var firstLineCenterY: CGFloat = layout.nameCenterY
@@ -573,7 +598,8 @@ final class ProfileHeaderView: UIView {
         var lineFrames: [CGRect] = []
         for (index, line) in nameLines.lines.enumerated() {
             let label = self.nameLabels[index]
-            label.update(text: NSAttributedString(string: line.text, attributes: ProfileHeaderView.nameAttributes(color: colors.name)), color: colors.name, transition: colorTransition)
+            label.update(text: NSAttributedString(string: line.text, attributes: ProfileHeaderView.nameAttributes(color: nameColor)), color: nameColor, transition: colorTransition)
+            label.setShimmer(first: plusDecoration?.firstColor, second: plusDecoration?.secondColor)
             let isLast = index == lineCount - 1
             let leftRoom = index == 0 ? rooms.left : 0.0
             let rightRoom = isLast ? rooms.right : 0.0
@@ -635,7 +661,8 @@ final class ProfileHeaderView: UIView {
 
         // The title line: the whole title at the chat pill's 17 pt, clipped to the bar's room with the name's dissolve.
         // Hidden at rest; the per-scroll pass crossfades it in when the block cannot scale into the title.
-        self.titleLineLabel.update(text: NSAttributedString(string: snapshot.title, attributes: [.font: Font.semibold(ProfileCollapseMetrics.titleNameFontSize), .foregroundColor: colors.name]), color: colors.name, transition: colorTransition)
+        self.titleLineLabel.update(text: NSAttributedString(string: snapshot.title, attributes: [.font: Font.semibold(ProfileCollapseMetrics.titleNameFontSize), .foregroundColor: nameColor]), color: nameColor, transition: colorTransition)
+        self.titleLineLabel.setShimmer(first: plusDecoration?.firstColor, second: plusDecoration?.secondColor)
         let titleLineWidth = ProfileHeaderView.measure(snapshot.title, attributes: [.font: Font.semibold(ProfileCollapseMetrics.titleNameFontSize)])
         let titleLineSize = CGSize(width: min(titleLineWidth, titleMaxWidth), height: 22.0)
         if titleLineWidth > titleMaxWidth {
@@ -700,7 +727,8 @@ final class ProfileHeaderView: UIView {
         }
 
         // The credibility mark, after the emoji status (or 6 pt after the last line).
-        if let badge = snapshot.badge {
+        var plusMinX = credibilityMinX
+        if let badge = ProfileHeaderView.shownBadge(snapshot) {
             let content: EmojiStatusComponent.Content
             switch badge {
             case .premium:
@@ -752,9 +780,19 @@ final class ProfileHeaderView: UIView {
                 let badgeFrame = CGRect(x: credibilityMinX, y: lastLineCenterY - size.height / 2.0, width: size.width, height: size.height)
                 transition.setFrame(view: badgeView, frame: badgeFrame)
                 self.rest.markCenters[ObjectIdentifier(badgeView)] = CGPoint(x: badgeFrame.midX, y: badgeFrame.midY)
+                plusMinX = badgeFrame.maxX + 4.0
             }
         } else {
             self.badge.view?.isHidden = true
+        }
+        self.plusBadge.isHidden = !snapshot.isPlusSubscriber
+        if snapshot.isPlusSubscriber {
+            self.plusBadge.transform = .identity
+            self.plusBadge.alpha = 1.0
+            let plusSize = ProfileHeaderView.plusBadgeSize
+            let plusFrame = CGRect(x: plusMinX, y: lastLineCenterY - plusSize / 2.0, width: plusSize, height: plusSize)
+            transition.setFrame(view: self.plusBadge, frame: plusFrame)
+            self.rest.markCenters[ObjectIdentifier(self.plusBadge)] = CGPoint(x: plusFrame.midX, y: plusFrame.midY)
         }
 
         // Status, shifted right of the band centre when a level badge sits left of it (and left when "when?" follows it).
@@ -957,6 +995,10 @@ final class ProfileHeaderView: UIView {
         if let avatarView = self.avatar.view {
             writer.center(avatarView, CGPoint(x: radius, y: radius))
             writer.transform(avatarView, contentTransform)
+            writer.event {
+                // The frame is wider than the circle the island draws in: it goes first.
+                (avatarView as? AvatarComponent.View)?.plusFrameAlpha = max(0.0, 1.0 - collapse.suction * 4.0)
+            }
         }
         if let uploadView = self.avatarUploadView {
             writer.center(uploadView, CGPoint(x: radius, y: radius))
@@ -1032,7 +1074,7 @@ final class ProfileHeaderView: UIView {
         writer.center(self.titleLineLabel, CGPoint(x: rest.bandMidX + titles.titleShift - titles.nameCenter.x + nameSize.width / 2.0, y: nameSize.height / 2.0))
         writer.transform(self.titleLineLabel, CGAffineTransform(scaleX: titles.titleLineScale, y: titles.titleLineScale))
         writer.alpha(self.titleLineLabel, titles.titleLineAlpha)
-        for view in [self.verificationMark.view, self.statusMark.view, self.badge.view] {
+        for view in [self.verificationMark.view, self.statusMark.view, self.badge.view, self.plusBadge as UIView?] {
             guard let view, let markRest = rest.markCenters[ObjectIdentifier(view)] else {
                 continue
             }

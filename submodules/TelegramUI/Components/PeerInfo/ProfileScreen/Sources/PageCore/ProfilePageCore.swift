@@ -10,6 +10,7 @@ import CoreList
 import EdgeEffect
 import PeerInfoPaneNode
 import PeerInfoCommon
+import AvatarNode
 import ProfileModel
 import ProfileMotion
 import TelegramPresentationData
@@ -122,6 +123,7 @@ final class ProfilePageCore {
     var headerColorView: ProfileHeaderColorView?
     let bannerView = MechagramBannerView(frame: CGRect())
     private var starsVisibilityObserver: NSObjectProtocol?
+    private var plusObserver: NSObjectProtocol?
     var isHeaderColorShown = false
     /// The same profile's colours and their edge, while it is coloured in its header only: the pattern's overlay and the
     /// bar's colour as they scroll away.
@@ -223,12 +225,18 @@ final class ProfilePageCore {
         self.starsVisibilityObserver = NotificationCenter.default.addObserver(forName: ownStarsVisibilityChanged, object: nil, queue: .main, using: { [weak self] _ in
             self?.host?.pageCoreOverPhotoChanged()
         })
+        self.plusObserver = NotificationCenter.default.addObserver(forName: mechagramPlusChanged, object: nil, queue: .main, using: { [weak self] _ in
+            self?.host?.pageCoreOverPhotoChanged()
+        })
     }
 
     deinit {
         self.storyListDisposable?.dispose()
         if let starsVisibilityObserver = self.starsVisibilityObserver {
             NotificationCenter.default.removeObserver(starsVisibilityObserver)
+        }
+        if let plusObserver = self.plusObserver {
+            NotificationCenter.default.removeObserver(plusObserver)
         }
     }
 
