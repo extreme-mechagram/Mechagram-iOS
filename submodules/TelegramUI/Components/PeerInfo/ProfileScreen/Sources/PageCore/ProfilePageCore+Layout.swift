@@ -181,10 +181,12 @@ extension ProfilePageCore {
         }
         // A Saved sub-chat's header shows the saved peer (today's `savedMessagesPeer ?? peer`, slice 7a).
         self.headerView.update(context: context, peer: page.headerPeer, snapshot: snapshot, nameLines: nameLines, layout: layout, bandMinX: bandMinX, bandWidth: bandWidth, titleMaxWidth: titleMaxWidth, colors: colors, pills: pills, theme: theme, strings: strings, transition: transition)
-        // The banner is a cover behind the avatar (`install` puts it under the photo, the cards and the header). It ends at
-        // the avatar's bottom, above the name, so no text lies on the picture.
+        // The banner covers the whole header (`install` puts it under the photo, the cards and the header) and dissolves
+        // into the page behind the first card, as the header's colours do (`ProfileHeaderColorFade`).
+        let bannerCardMinY = layout.leadingCardFrames.first?.minY ?? layout.cardFrame?.minY ?? layout.buttonFrames.first.map { $0.minY + ProfileHeaderMetrics.cardBelowButtonsTop } ?? layout.contentBottom
+        self.bannerView.bottomFade = 108.0
         self.bannerView.setPeer(snapshot.isMediaOnly ? nil : page.headerPeer?.id)
-        transition.setFrame(view: self.bannerView, frame: CGRect(x: 0.0, y: 0.0, width: availableSize.width, height: layout.avatarFrame.maxY))
+        transition.setFrame(view: self.bannerView, frame: CGRect(x: 0.0, y: 0.0, width: availableSize.width, height: bannerCardMinY + 60.0))
         transition.setAlpha(view: self.bannerView, alpha: (self.isPhotoExpanded || self.isOverPhoto) ? 0.0 : 1.0)
         self.applyAvatarUpload()
         self.headerView.updateStoryRing(self.isEditing ? nil : self.storyRing, colors: profileStoryRingColors(context: context, theme: theme, peer: self.peer), isLoading: self.isLoadingStories, transition: transition)

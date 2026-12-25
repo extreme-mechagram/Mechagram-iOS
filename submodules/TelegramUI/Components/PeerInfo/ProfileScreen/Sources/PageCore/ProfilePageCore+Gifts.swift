@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import Display
 import TelegramCore
+import PeerInfoCommon
 import ProfileModel
 
 /// The gifts' recognizer's target (a recognizer holds its target weakly; the core keeps this one).
@@ -73,8 +74,9 @@ extension ProfilePageCore {
 
     /// The pattern behind the avatar (as today's cover): only on a coloured page (a profile colour or a collectible), not
     /// on a media-only page; a suspicious peer's emoji status leaves it. A move out of the profile's layout (I-1).
+    /// A banner lies over it.
     func updateHeaderPattern(peer: EnginePeer?, isSuspiciousPeer: Bool) {
-        if let peer, case .colorful = self.snapshot?.look ?? .standard, self.snapshot?.isMediaOnly != true {
+        if let peer, mechagramBannerColors(peerId: peer.id) == nil, case .colorful = self.snapshot?.look ?? .standard, self.snapshot?.isMediaOnly != true {
             self.headerPatternSpec = ProfileHeaderPatternView.pattern(peer: peer, hidesEmojiStatus: isSuspiciousPeer)
         } else {
             self.headerPatternSpec = nil

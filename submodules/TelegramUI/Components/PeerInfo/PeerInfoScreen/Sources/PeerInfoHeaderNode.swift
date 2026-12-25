@@ -405,6 +405,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.titleNode.stateNode(forKey: key)?.view.addSubview(button)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(self.mechagramPlusDidChange), name: mechagramPlusChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.mechagramPlusDidChange), name: mechagramBannerChanged, object: nil)
         
         self.view.addSubview(self.backgroundBannerView)
         self.backgroundBannerView.addSubview(self.customBannerView)
@@ -724,6 +725,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         } else {
             backgroundCoverSubject = nil
         }
+        // A banner covers the whole header: its colours in the place of the profile's or the gift's.
+        let bannerColors = mechagramBannerColors(peerId: peer?.id)
+        if bannerColors != nil {
+            hasBackground = true
+        }
         
         let currentSavedMusic = self.profileMusic(peer: peer, screenData: screenData)
         let currentWalletBalance: Int64?
@@ -793,11 +799,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         let avatarFrame = CGRect(origin: CGPoint(x: hasStrip ? bandCenteredOrigin(width: avatarSize, margin: 16.0) : floor((width - avatarSize) / 2.0), y: statusBarHeight + 22.0), size: CGSize(width: avatarSize, height: avatarSize))
         
-        let regularNavigationContentsAccentColor: UIColor = peer?.effectiveProfileColor != nil ? .white : presentationData.theme.list.itemAccentColor
+        let regularNavigationContentsAccentColor: UIColor = peer?.effectiveProfileColor != nil || bannerColors != nil ? .white : presentationData.theme.list.itemAccentColor
         let collapsedHeaderNavigationContentsAccentColor = presentationData.theme.list.itemAccentColor
         let expandedAvatarNavigationContentsAccentColor: UIColor = .white
         
-        let regularNavigationContentsPrimaryColor: UIColor = peer?.effectiveProfileColor != nil ? .white : presentationData.theme.list.itemPrimaryTextColor
+        let regularNavigationContentsPrimaryColor: UIColor = peer?.effectiveProfileColor != nil || bannerColors != nil ? .white : presentationData.theme.list.itemPrimaryTextColor
         let collapsedHeaderNavigationContentsPrimaryColor = presentationData.theme.list.itemPrimaryTextColor
         let expandedAvatarNavigationContentsPrimaryColor: UIColor = .white
         
@@ -809,13 +815,20 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let collapsedHeaderButtonBackgroundColor: UIColor = .clear
         let expandedAvatarHeaderButtonBackgroundColor: UIColor = UIColor(white: 0.0, alpha: 0.5)
         
-        let regularContentButtonForegroundColor: UIColor = peer?.effectiveProfileColor != nil ? UIColor.white : presentationData.theme.list.itemAccentColor
+        let regularContentButtonForegroundColor: UIColor = peer?.effectiveProfileColor != nil || bannerColors != nil ? UIColor.white : presentationData.theme.list.itemAccentColor
         let collapsedHeaderContentButtonForegroundColor = presentationData.theme.list.itemAccentColor
         let expandedAvatarContentButtonForegroundColor: UIColor = .white
         
         var hasCoverColor = false
         let regularNavigationContentsSecondaryColor: UIColor
-        if let emojiStatus = peer?.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, outerColor, _, _) = emojiStatus.content {
+        if let bannerColors {
+            regularNavigationContentsSecondaryColor = UIColor(white: 1.0, alpha: 0.75)
+            let baseButtonBackgroundColor = UIColor(white: presentationData.theme.overallDarkAppearance ? 0.0 : 1.0, alpha: 0.25)
+            regularContentButtonBackgroundColor = baseButtonBackgroundColor.blendOver(background: bannerColors.bottom)
+            regularHeaderButtonBackgroundColor = baseButtonBackgroundColor.blendOver(background: bannerColors.top)
+            
+            hasCoverColor = true
+        } else if let emojiStatus = peer?.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, outerColor, _, _) = emojiStatus.content {
             let mainColor = UIColor(rgb: UInt32(bitPattern: innerColor))
             let secondaryColor = UIColor(rgb: UInt32(bitPattern: outerColor))
             regularNavigationContentsSecondaryColor = UIColor(white: 1.0, alpha: 0.6).blitOver(mainColor.withMultiplied(hue: 1.0, saturation: 2.2, brightness: 1.5), alpha: 1.0)
@@ -1012,7 +1025,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             
             headerButtonBackgroundColor = regularHeaderButtonBackgroundColor.mixedWith(collapsedHeaderButtonBackgroundColor, alpha: effectiveTransitionFraction)
             
-            if let status = peer?.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, outerColor, patternColorValue, _) = status.content {
+            if let bannerColors {
+                ratingBackgroundColor = UIColor(white: 1.0, alpha: 1.0).mixedWith(accentRatingBackgroundColor, alpha: effectiveTransitionFraction)
+                ratingBorderColor = bannerColors.bottom.mixedWith(.clear, alpha: effectiveTransitionFraction)
+                ratingForegroundColor = bannerColors.bottom.mixedWith(presentationData.theme.list.itemCheckColors.foregroundColor, alpha: effectiveTransitionFraction)
+            } else if let status = peer?.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, outerColor, patternColorValue, _) = status.content {
                 let _ = innerColor
                 ratingBackgroundColor = UIColor(white: 1.0, alpha: 1.0).mixedWith(accentRatingBackgroundColor, alpha: effectiveTransitionFraction)
                 
@@ -2191,11 +2208,14 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let height: CGFloat
         let maxY: CGFloat
         let backgroundHeight: CGFloat
+        // The header's height with the page at its top.
+        let restBackgroundHeight: CGFloat
         if self.isAvatarExpanded {
             rawHeight = expandedAvatarHeight
             height = max(navigationHeight, rawHeight - contentOffset)
             maxY = height - 98.0
             backgroundHeight = height
+            restBackgroundHeight = max(navigationHeight, rawHeight)
         } else {
             rawHeight = navigationHeight + panelWithAvatarHeight
             var expandablePart: CGFloat = panelWithAvatarHeight - contentOffset
@@ -2211,6 +2231,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 }
             }
             expandablePart += bottomInset
+            restBackgroundHeight = navigationHeight + max(0.0, expandablePart + contentOffset)
             height = navigationHeight + max(0.0, expandablePart)
             maxY = navigationHeight + panelWithAvatarHeight - contentOffset
             backgroundHeight = height
@@ -2551,10 +2572,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         let bannerInset: CGFloat = 3.0
         self.customBannerView.setPeer(peer?.id)
-        // A cover behind the avatar, down to its bottom: the name and everything below stay on the page's own colours.
-        // It scrolls away with the avatar and only grows when the page is pulled down.
-        let customBannerHeight = avatarFrame.maxY + max(0.0, -contentOffset)
-        transition.updateFrame(view: self.customBannerView, frame: CGRect(x: 0.0, y: 2000.0 - apparentBackgroundHeight - max(0.0, contentOffset), width: width + bannerInset * 2.0, height: customBannerHeight))
+        // Over the whole header. It scrolls away with the header's bottom and only grows when the page is pulled down.
+        let customBannerHeight = max(1.0, restBackgroundHeight + max(0.0, -contentOffset))
+        transition.updateFrame(view: self.customBannerView, frame: CGRect(x: 0.0, y: 2000.0 - customBannerHeight, width: width + bannerInset * 2.0, height: customBannerHeight))
         let bannerFrame = CGRect(origin: CGPoint(x: -bannerInset, y: -2000.0 + apparentBackgroundHeight), size: CGSize(width: width + bannerInset * 2.0, height: 2000.0))
         
         if additive {

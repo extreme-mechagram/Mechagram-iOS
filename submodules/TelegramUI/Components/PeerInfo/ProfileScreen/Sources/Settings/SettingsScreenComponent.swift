@@ -223,6 +223,7 @@ final class SettingsScreenComponent: Component {
 
             if let data = component.data, var snapshot = ProfileSnapshot(data: data, context: component.context, presentationData: component.presentationData, isOpenedFromChat: false, videoCallsEnabled: false, isMyProfile: true) {
                 snapshot.statusText = View.statusText(context: component.context, peer: data.peer)
+                ProfilePageCore.applyBannerColors(&snapshot, peerId: data.peer?.id)
                 core.snapshot = snapshot
                 // The pattern behind the avatar on a coloured page (today's cover).
                 core.updateHeaderPattern(peer: data.peer, isSuspiciousPeer: false)

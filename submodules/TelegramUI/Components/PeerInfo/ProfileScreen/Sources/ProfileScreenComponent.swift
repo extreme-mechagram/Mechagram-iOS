@@ -1193,6 +1193,10 @@ final class ProfileScreenComponent: Component {
             if self.avatarUpload?.mode == .custom {
                 self.snapshot?.editPhoto.isUploadingCustom = true
             }
+            if var snapshot = self.snapshot {
+                ProfilePageCore.applyBannerColors(&snapshot, peerId: (component.data?.savedMessagesPeer ?? component.data?.peer)?.id)
+                self.snapshot = snapshot
+            }
             // The pattern behind the avatar: only on a coloured page (a profile colour or a collectible), as today's cover.
             self.core.updateHeaderPattern(peer: component.data?.peer, isSuspiciousPeer: (component.data?.cachedData as? CachedUserData)?.isSuspiciousPeer ?? false)
             // A forum root's topic exceptions (the controller subscribes; Mute's menu lists them, slice 5b).

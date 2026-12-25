@@ -124,6 +124,7 @@ final class ProfilePageCore {
     let bannerView = MechagramBannerView(frame: CGRect())
     private var starsVisibilityObserver: NSObjectProtocol?
     private var plusObserver: NSObjectProtocol?
+    private var bannerObserver: NSObjectProtocol?
     var isHeaderColorShown = false
     /// The same profile's colours and their edge, while it is coloured in its header only: the pattern's overlay and the
     /// bar's colour as they scroll away.
@@ -225,15 +226,30 @@ final class ProfilePageCore {
         self.starsVisibilityObserver = NotificationCenter.default.addObserver(forName: ownStarsVisibilityChanged, object: nil, queue: .main, using: { [weak self] _ in
             self?.host?.pageCoreOverPhotoChanged()
         })
+        self.bannerObserver = NotificationCenter.default.addObserver(forName: mechagramBannerChanged, object: nil, queue: .main, using: { [weak self] notification in
+            if let self, let key = self.bannerView.key, notification.object as? String == key {
+                self.host?.pageCoreOverPhotoChanged()
+            }
+        })
         self.plusObserver = NotificationCenter.default.addObserver(forName: mechagramPlusChanged, object: nil, queue: .main, using: { [weak self] _ in
             self?.host?.pageCoreOverPhotoChanged()
         })
+    }
+
+    /// A banner's page takes the colours of its picture, not the profile colour's or the gift's.
+    static func applyBannerColors(_ snapshot: inout ProfileSnapshot, peerId: EnginePeer.Id?) {
+        if !snapshot.isMediaOnly, let colors = mechagramBannerColors(peerId: peerId) {
+            snapshot.look = .colorful(ProfileBackdropColors(center: ProfileRGB(colors.top), edge: ProfileRGB(colors.bottom), text: ProfileRGB.white))
+        }
     }
 
     deinit {
         self.storyListDisposable?.dispose()
         if let starsVisibilityObserver = self.starsVisibilityObserver {
             NotificationCenter.default.removeObserver(starsVisibilityObserver)
+        }
+        if let bannerObserver = self.bannerObserver {
+            NotificationCenter.default.removeObserver(bannerObserver)
         }
         if let plusObserver = self.plusObserver {
             NotificationCenter.default.removeObserver(plusObserver)
