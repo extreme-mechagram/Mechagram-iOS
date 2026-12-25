@@ -8,6 +8,7 @@ import TelegramPresentationData
 import AccountContext
 import TextFormat
 import PeerInfoData
+import PeerInfoCommon
 import ProfileModel
 
 /// Settings' edit page (today's `settingsEditingItems`, `PeerInfoSettingsItems.swift:372-574`): the names (with the photo
@@ -199,6 +200,12 @@ extension SettingsScreenComponent.View {
             return frame
         }
 
+        if isStarsTransferAvailable(context: context) {
+            let styleRow = self.centeredActionRow("settings_edit_style", title: "Оформление ника и аватарки", color: cardColors.accentAction, fontSize: fontSize)
+            usedContents.insert(styleRow.id)
+            bottom = card("style", rows: [styleRow], top: bottom + ProfileHeaderMetrics.cardSpacing).maxY
+        }
+
         for section in sections {
             let minY = bottom + ProfileHeaderMetrics.cardSpacing
             if section.contains(.note) {
@@ -353,6 +360,11 @@ extension SettingsScreenComponent.View {
             return
         }
         switch id {
+        case "settings_edit_style":
+            if let context = self.component?.context {
+                MechagramStyleScreen.present(context: context)
+            }
+            return
         case "settings_edit_addAccount":
             controller.openSettings(.addAccount)
             return

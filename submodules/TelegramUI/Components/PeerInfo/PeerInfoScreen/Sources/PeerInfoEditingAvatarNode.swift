@@ -109,6 +109,11 @@ final class PeerInfoEditingAvatarNode: ASDisplayNode {
         } else {
             overrideImage = item == nil && canEdit ? .editAvatarIcon(forceNone: true) : nil
         }
+        if threadData == nil, case .user = peer {
+            self.avatarNode.plusFrameOverride = MechagramPlus.shared.decoration(peerId: peer.id)?.frameId ?? ""
+        } else {
+            self.avatarNode.plusFrameOverride = ""
+        }
         self.avatarNode.font = avatarPlaceholderFont(size: floor(avatarSize * 16.0 / 37.0))
         self.avatarNode.setPeer(context: self.context, theme: theme, peer: peer, overrideImage: overrideImage, clipStyle: .none, synchronousLoad: false, displayDimensions: CGSize(width: avatarSize, height: avatarSize))
         self.avatarNode.frame = CGRect(origin: CGPoint(x: -avatarSize / 2.0, y: -avatarSize / 2.0), size: CGSize(width: avatarSize, height: avatarSize))

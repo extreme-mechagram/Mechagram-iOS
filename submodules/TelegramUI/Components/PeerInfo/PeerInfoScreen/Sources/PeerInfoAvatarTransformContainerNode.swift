@@ -360,6 +360,12 @@ final class PeerInfoAvatarTransformContainerNode: ASDisplayNode {
                 self.containerNode.isGestureEnabled = false
             }
             
+            // This avatar is clipped here and not by the node, which takes only round ones for its frame.
+            if threadInfo == nil, case .user = peer {
+                self.avatarNode.plusFrameOverride = MechagramPlus.shared.decoration(peerId: peer.id)?.frameId ?? ""
+            } else {
+                self.avatarNode.plusFrameOverride = ""
+            }
             self.avatarNode.imageNode.animateFirstTransition = !isSettings
             self.avatarNode.setPeer(context: self.context, theme: theme, peer: peer, overrideImage: overrideImage, clipStyle: .none, synchronousLoad: self.isFirstAvatarLoading, displayDimensions: CGSize(width: avatarSize, height: avatarSize), storeUnrounded: true)
             

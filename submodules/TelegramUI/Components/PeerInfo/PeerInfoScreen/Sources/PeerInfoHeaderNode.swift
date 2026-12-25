@@ -141,6 +141,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let titleExpandedCredibilityIconView: ComponentHostView<Empty>
     var titleExpandedCredibilityIconSize: CGSize?
     
+    /// The Mechagram Premium mark, after the others.
+    private let titlePlusBadge = UIButton(type: .custom)
+    private let titleExpandedPlusBadge = UIButton(type: .custom)
+    private var plusTitle: String?
+    
     let titleVerifiedIconView: ComponentHostView<Empty>
     var verifiedIconSize: CGSize?
     let titleExpandedVerifiedIconView: ComponentHostView<Empty>
@@ -392,6 +397,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self?.requestUpdateLayout?(false)
         }
         
+        for (key, button) in [(TitleNodeStateRegular, self.titlePlusBadge), (TitleNodeStateExpanded, self.titleExpandedPlusBadge)] {
+            button.setImage(MechagramPlusBadge.profile, for: .normal)
+            button.accessibilityLabel = "Подписчик Mechagram Premium"
+            button.isHidden = true
+            button.addTarget(self, action: #selector(self.plusBadgePressed), for: .touchUpInside)
+            self.titleNode.stateNode(forKey: key)?.view.addSubview(button)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(self.mechagramPlusDidChange), name: mechagramPlusChanged, object: nil)
+        
         self.view.addSubview(self.backgroundBannerView)
         self.backgroundBannerView.addSubview(self.customBannerView)
         // The header's colour and pattern are added later; the picture stays above them.
@@ -505,6 +519,21 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     @objc private func handlePhoneLongPress(_ gestureRecognizer: UILongPressGestureRecognizer) {
         if gestureRecognizer.state == .began {
             self.displayCopyContextMenu?(self.subtitleNodeRawContainer, true, !self.isAvatarExpanded)
+        }
+    }
+    
+    @objc private func mechagramPlusDidChange() {
+        self.requestUpdateLayout?(false)
+    }
+    
+    @objc private func plusBadgePressed() {
+        let context = self.context
+        if self.isSettings || self.isMyProfile {
+            MechagramPlusScreen.present(context: context)
+        } else {
+            presentMechagramPlusInfo(context: context, name: self.plusTitle, more: {
+                MechagramPlusScreen.present(context: context)
+            })
         }
     }
     
@@ -736,6 +765,14 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if let verificationIconFileId = peer.verificationIconFileId {
                 verifiedIcon = .emojiStatus(PeerEmojiStatus(content: .emoji(fileId: verificationIconFileId), expirationDate: nil))
             }
+        }
+        // The user's own name with its Mechagram Premium look; "Saved Messages" and a topic's title have none.
+        var plusDecoration: MechagramPlusDecoration?
+        if let peer, case .user = peer, threadData == nil, peer.id != self.context.account.peerId || self.isSettings || self.isMyProfile {
+            plusDecoration = MechagramPlus.shared.decoration(peerId: peer.id)
+        }
+        if plusDecoration != nil, case .premium = credibilityIcon {
+            credibilityIcon = .none
         }
         
         var isForum = false
@@ -1265,8 +1302,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         var isVerified = false
         var isFake = false
         let titleStringText: String
-        let smallTitleAttributes: MultiScaleTextState.Attributes
-        let titleAttributes: MultiScaleTextState.Attributes
+        var smallTitleAttributes: MultiScaleTextState.Attributes
+        var titleAttributes: MultiScaleTextState.Attributes
         let subtitleStringText: String
         var subtitleAttributedText: NSAttributedString?
         let smallSubtitleAttributes: MultiScaleTextState.Attributes
@@ -1449,6 +1486,22 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             titleConstrainedSize.width -= 60.0
         }
         
+        // A name wider than the room beside its marks is drawn smaller, and only then cut.
+        let titlePlusBadgeSize = CGSize(width: 24.0, height: 24.0)
+        var titleMarksWidth: CGFloat = 0.0
+        for size in [self.statusIconSize, self.credibilityIconSize, self.verifiedIconSize, plusDecoration != nil ? titlePlusBadgeSize : nil] {
+            if let size, size.width > 0.0 {
+                titleMarksWidth += size.width + 4.0
+            }
+        }
+        let titleTextConstrainedSize = CGSize(width: max(80.0, width - stripLeft - stripRight - 16.0 * 2.0 - titleMarksWidth), height: .greatestFiniteMagnitude)
+        let titleFullWidth = ceil(NSAttributedString(string: titleStringText, font: titleAttributes.font, textColor: .white).boundingRect(with: CGSize(width: 10000.0, height: 100.0), options: [.usesLineFragmentOrigin], context: nil).width)
+        if titleFullWidth > titleTextConstrainedSize.width {
+            let titleFontSize = max(17.0, floor(titleAttributes.font.pointSize * titleTextConstrainedSize.width / titleFullWidth))
+            titleAttributes.font = Font.medium(titleFontSize)
+            smallTitleAttributes.font = Font.medium(titleFontSize)
+        }
+        
         // VoiceOver reads the badge drawn beside the name, as a chat list row does (ChatListItem).
         var titleAccessibilityText = titleStringText
         switch credibilityIcon {
@@ -1465,9 +1518,15 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         let titleNodeLayout = self.titleNode.updateLayout(attributedText: NSAttributedString(string: titleStringText), accessibilityText: titleAccessibilityText, states: [
-            TitleNodeStateRegular: MultiScaleTextState(attributes: titleAttributes, constrainedSize: titleConstrainedSize),
-            TitleNodeStateExpanded: MultiScaleTextState(attributes: smallTitleAttributes, constrainedSize: titleConstrainedSize)
+            TitleNodeStateRegular: MultiScaleTextState(attributes: titleAttributes, constrainedSize: titleTextConstrainedSize),
+            TitleNodeStateExpanded: MultiScaleTextState(attributes: smallTitleAttributes, constrainedSize: titleTextConstrainedSize)
         ], mainState: TitleNodeStateRegular)
+        self.plusTitle = titleStringText
+        for key in [TitleNodeStateRegular, TitleNodeStateExpanded] {
+            if let textNode = self.titleNode.stateNode(forKey: key) as? TextNode {
+                MechagramPlusNameLayer.update(textNode: textNode, decoration: plusDecoration)
+            }
+        }
         
         var subtitleRatingSize: CGSize?
 
@@ -1784,6 +1843,14 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
+        self.titlePlusBadge.isHidden = plusDecoration == nil
+        self.titleExpandedPlusBadge.isHidden = plusDecoration == nil
+        if plusDecoration != nil {
+            titleHorizontalOffset -= (titlePlusBadgeSize.width + 4.0) / 2.0
+            transition.updateFrame(view: self.titlePlusBadge, frame: CGRect(origin: CGPoint(x: nextIconX + 4.0, y: floor((titleSize.height - titlePlusBadgeSize.height) / 2.0)), size: titlePlusBadgeSize))
+            transition.updateFrame(view: self.titleExpandedPlusBadge, frame: CGRect(origin: CGPoint(x: nextExpandedIconX + 4.0, y: floor((titleExpandedSize.height - titlePlusBadgeSize.height) / 2.0)), size: titlePlusBadgeSize))
+        }
+        
         var titleFrame: CGRect
         var subtitleFrame: CGRect
         let usernameFrame: CGRect
@@ -1854,7 +1921,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
-        let titleMinScale: CGFloat = 0.6
+        // In the bar the name takes no more room than one cut to `titleConstrainedSize` would.
+        let titleMinScale: CGFloat = 0.6 * min(1.0, (titleConstrainedSize.width + titleMarksWidth) / max(1.0, titleSize.width + titleMarksWidth))
         let subtitleMinScale: CGFloat = 0.8
         let avatarMinScale: CGFloat = 0.55
         
@@ -1988,6 +2056,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         if let avatarStoryView = self.avatarListNode.avatarContainerNode.avatarStoryView?.view {
             transition.updateAlpha(layer: avatarStoryView.layer, alpha: 1.0)
         }
+        // The frame is wider than the circle that goes into the island: it goes first.
+        self.avatarListNode.avatarContainerNode.avatarNode.plusFrameAlpha = self.isAvatarExpanded ? 0.0 : max(0.0, min(1.0, 1.0 - contentOffset / 40.0))
         
         // Where the round avatar is, or would be with the photo collapsed (an expansion's circle flies there on its way
         // into the expanded photo).
@@ -2965,6 +3035,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         }
         
         if !(self.state?.isEditing ?? false) {
+            let plusBadge = self.isAvatarExpanded ? self.titleExpandedPlusBadge : self.titlePlusBadge
+            if !plusBadge.isHidden && plusBadge.convert(plusBadge.bounds.insetBy(dx: -4.0, dy: -8.0), to: self.view).contains(point) {
+                return plusBadge
+            }
             switch self.currentCredibilityIcon {
             case .premium:
                 let iconFrame = self.titleCredibilityIconView.convert(self.titleCredibilityIconView.bounds, to: self.view)

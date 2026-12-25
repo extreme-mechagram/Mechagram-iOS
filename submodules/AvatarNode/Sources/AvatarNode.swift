@@ -1161,6 +1161,13 @@ public final class AvatarNode: ASDisplayNode {
     
     private var plusPeerId: EnginePeer.Id?
     private var plusFrameLayer: MechagramPlusFrameLayer?
+    public var plusFrameAlpha: CGFloat = 1.0 {
+        didSet {
+            if self.plusFrameAlpha != oldValue {
+                self.plusFrameLayer?.opacity = Float(self.plusFrameAlpha)
+            }
+        }
+    }
     /// A given Mechagram Premium frame ("" for none) in the place of the peer's own.
     public var plusFrameOverride: String? {
         didSet {
@@ -1317,6 +1324,7 @@ public final class AvatarNode: ASDisplayNode {
             return
         }
         self.plusFrameLayer = MechagramPlusFrameLayer.update(self.plusFrameLayer, above: self.contentNode.layer, frameId: frameId, size: self.contentNode.bounds.size)
+        self.plusFrameLayer?.opacity = Float(self.plusFrameAlpha)
     }
     
     public func playArchiveAnimation() {

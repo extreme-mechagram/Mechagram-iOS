@@ -395,6 +395,7 @@ func settingsEditingItems(data: PeerInfoScreenData?, state: PeerInfoState, conte
     
     enum Section: Int, CaseIterable {
         case help
+        case style
         case bio
         case birthday
         case info
@@ -425,6 +426,12 @@ func settingsEditingItems(data: PeerInfoScreenData?, state: PeerInfoState, conte
     let ItemPeerChatAutomationHelp = 15
     
     items[.help]!.append(PeerInfoScreenCommentItem(id: ItemNameHelp, text: presentationData.strings.EditProfile_NameAndPhotoOrVideoHelp))
+    
+    if isStarsTransferAvailable(context: context) {
+        items[.style]!.append(PeerInfoScreenDisclosureItem(id: 17, label: .text(""), text: "Оформление ника и аватарки", icon: MechagramPlusBadge.settings, action: {
+            MechagramStyleScreen.present(context: context)
+        }))
+    }
     
     if let cachedData = data.cachedData as? CachedUserData {
         let currentBio = state.updatingBio ?? (cachedData.about ?? "")
