@@ -428,6 +428,8 @@ public enum MechagramPlusBadge {
     static let inline: UIImage? = render(side: 16.0, inset: 0.0)?.withRenderingMode(.alwaysOriginal)
     public static let profile: UIImage? = render(side: 24.0, inset: 0.0)
     public static let large: UIImage? = render(side: 64.0, inset: 0.0)
+    /// On top of the subscription's screen.
+    public static let hero: UIImage? = render(side: 128.0, inset: 0.0)
     public static let settings: UIImage? = generateImage(CGSize(width: 30.0, height: 30.0), rotatedContext: { size, context in
         let bounds = CGRect(origin: CGPoint(), size: size)
         context.clear(bounds)

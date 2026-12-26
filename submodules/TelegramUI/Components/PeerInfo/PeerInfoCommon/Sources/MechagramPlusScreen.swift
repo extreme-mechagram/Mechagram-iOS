@@ -98,6 +98,199 @@ private final class PlusGradientButton: UIButton {
     }
 }
 
+/// Blue, violet and pink running along the button, with a light passing over them now and then.
+private final class PlusRunningButton: UIButton {
+    private let colorsLayer = CAGradientLayer()
+    private let lightLayer = CAGradientLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.clipsToBounds = true
+        let colors: [UInt32] = [0x4f8bff, 0x8878ff, 0xd96bd0, 0x8878ff, 0x4f8bff, 0x8878ff, 0xd96bd0, 0x8878ff, 0x4f8bff]
+        self.colorsLayer.colors = colors.map { UIColor(rgb: $0).cgColor }
+        self.colorsLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
+        self.colorsLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
+        self.layer.insertSublayer(self.colorsLayer, at: 0)
+        self.lightLayer.colors = [UIColor(white: 1.0, alpha: 0.0).cgColor, UIColor(white: 1.0, alpha: 0.4).cgColor, UIColor(white: 1.0, alpha: 0.0).cgColor]
+        self.lightLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
+        self.lightLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
+        self.layer.insertSublayer(self.lightLayer, above: self.colorsLayer)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.animate), name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = self.bounds.size
+        self.layer.cornerRadius = size.height / 2.0
+        let frame = CGRect(x: 0.0, y: 0.0, width: size.width * 4.0, height: size.height)
+        if self.colorsLayer.bounds.size != frame.size {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.colorsLayer.frame = frame
+            self.lightLayer.frame = CGRect(x: -size.width * 0.4, y: 0.0, width: size.width * 0.4, height: size.height)
+            CATransaction.commit()
+            self.animate()
+        }
+        if let titleLabel = self.titleLabel {
+            self.bringSubviewToFront(titleLabel)
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        self.animate()
+    }
+
+    @objc private func animate() {
+        self.colorsLayer.removeAllAnimations()
+        self.lightLayer.removeAllAnimations()
+        let width = self.bounds.width
+        guard self.window != nil, width > 0.0, !UIAccessibility.isReduceMotionEnabled else {
+            return
+        }
+        let colors = CABasicAnimation(keyPath: "transform.translation.x")
+        colors.fromValue = -width * 2.0
+        colors.toValue = 0.0
+        colors.duration = 8.0
+        colors.repeatCount = .infinity
+        self.colorsLayer.add(colors, forKey: "run")
+        let light = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        light.values = [0.0, width * 1.8, width * 1.8]
+        light.keyTimes = [0.0, 0.45, 1.0]
+        light.duration = 3.5
+        light.repeatCount = .infinity
+        self.lightLayer.add(light, forKey: "run")
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            UIView.animate(withDuration: 0.15, animations: {
+                self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
+            })
+        }
+    }
+}
+
+/// The logo swaying among small stars that fly away from it.
+private final class PlusHeroView: UIView {
+    private let logoView = UIImageView(image: MechagramPlusBadge.hero)
+    private let stars = CAEmitterLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.isUserInteractionEnabled = false
+        self.stars.emitterShape = .circle
+        self.stars.emitterMode = .outline
+        self.stars.emitterCells = ([0x8a6bff, 0xc46bff, 0xff7ad0] as [UInt32]).map { color -> CAEmitterCell in
+            let cell = CAEmitterCell()
+            cell.contents = PlusHeroView.star(UIColor(rgb: color))?.cgImage
+            cell.contentsScale = UIScreenScale
+            cell.birthRate = 9.0
+            cell.lifetime = 4.0
+            cell.lifetimeRange = 1.0
+            cell.velocity = 26.0
+            cell.velocityRange = 16.0
+            cell.emissionRange = .pi * 2.0
+            cell.scale = 0.55
+            cell.scaleRange = 0.4
+            cell.scaleSpeed = -0.08
+            cell.alphaSpeed = -0.24
+            cell.spinRange = 0.6
+            return cell
+        }
+        self.layer.addSublayer(self.stars)
+        self.logoView.contentMode = .scaleAspectFit
+        self.addSubview(self.logoView)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.animate), name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    private static func star(_ color: UIColor) -> UIImage? {
+        let side: CGFloat = 14.0
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: .preferred()).image { _ in
+            let center = CGPoint(x: side / 2.0, y: side / 2.0)
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: center.x, y: 0.0))
+            path.addQuadCurve(to: CGPoint(x: side, y: center.y), controlPoint: center)
+            path.addQuadCurve(to: CGPoint(x: center.x, y: side), controlPoint: center)
+            path.addQuadCurve(to: CGPoint(x: 0.0, y: center.y), controlPoint: center)
+            path.addQuadCurve(to: CGPoint(x: center.x, y: 0.0), controlPoint: center)
+            path.close()
+            color.setFill()
+            path.fill()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let side: CGFloat = 128.0
+        let center = CGPoint(x: self.bounds.midX, y: self.bounds.midY)
+        self.logoView.bounds = CGRect(origin: CGPoint(), size: CGSize(width: side, height: side))
+        self.logoView.center = center
+        self.stars.frame = self.bounds
+        self.stars.emitterPosition = center
+        self.stars.emitterSize = CGSize(width: side * 0.7, height: side * 0.7)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        self.animate()
+    }
+
+    @objc private func animate() {
+        self.logoView.layer.removeAllAnimations()
+        let moves = self.window != nil && !UIAccessibility.isReduceMotionEnabled
+        self.stars.isHidden = !moves
+        guard moves else {
+            return
+        }
+        // Starts with the stars already around the logo.
+        self.stars.beginTime = CACurrentMediaTime() - 4.0
+        var perspective = CATransform3DIdentity
+        perspective.m34 = -1.0 / 500.0
+        self.layer.sublayerTransform = perspective
+        func sway(_ keyPath: String, _ value: CGFloat, _ duration: Double) {
+            let animation = CABasicAnimation(keyPath: keyPath)
+            animation.fromValue = -value
+            animation.toValue = value
+            animation.duration = duration
+            animation.autoreverses = true
+            animation.repeatCount = .infinity
+            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            self.logoView.layer.add(animation, forKey: keyPath)
+        }
+        sway("transform.rotation.y", 0.42, 2.8)
+        sway("transform.rotation.x", 0.12, 3.9)
+        sway("transform.translation.y", 3.0, 2.0)
+    }
+}
+
+/// Fades the list out under the button.
+private final class PlusFadeView: UIView {
+    override class var layerClass: AnyClass {
+        return CAGradientLayer.self
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return self.subviews.contains(where: { $0.frame.contains(point) })
+    }
+
+    func setColor(_ color: UIColor) {
+        guard let layer = self.layer as? CAGradientLayer else {
+            return
+        }
+        layer.colors = [color.withAlphaComponent(0.0).cgColor, color.withAlphaComponent(0.9).cgColor, color.cgColor]
+        layer.locations = [0.0, 0.4, 1.0]
+    }
+}
+
 private func loadPlusState(signedData: String, completion: @escaping (PlusState?) -> Void) {
     bannerRequest(path: "api/plus/me", method: "GET", headers: ["X-Telegram-Init-Data": signedData], body: nil, hostIndex: 0, completion: { data, code in
         completion(code == 200 ? data.flatMap { try? JSONDecoder().decode(PlusState.self, from: $0) } : nil)
@@ -111,13 +304,23 @@ private func plusExpiration(_ state: PlusState) -> String {
     return formatter.string(from: Date(timeIntervalSince1970: state.expires))
 }
 
+private final class PlusIconView: UIView {
+    override class var layerClass: AnyClass {
+        return CAGradientLayer.self
+    }
+
+    func setColors(_ top: UIColor, _ bottom: UIColor) {
+        (self.layer as? CAGradientLayer)?.colors = [top.cgColor, bottom.cgColor]
+    }
+}
+
 /// One line of the subscription's list: a coloured icon, what it is and what it gives.
 private final class PlusPerkRow: UIControl {
-    init(theme: PresentationTheme, icon: UIImage?, color: UIColor, title: String, text: String, isLast: Bool, action: (() -> Void)?) {
+    init(theme: PresentationTheme, icon: UIImage?, colors: (UIColor, UIColor), title: String, text: String, isLast: Bool, action: (() -> Void)?) {
         super.init(frame: CGRect())
-        let iconBackground = UIView()
-        iconBackground.backgroundColor = color
-        iconBackground.layer.cornerRadius = 7.0
+        let iconBackground = PlusIconView()
+        iconBackground.setColors(colors.0, colors.1)
+        iconBackground.layer.cornerRadius = 9.0
         iconBackground.layer.cornerCurve = .continuous
         let iconView = UIImageView(image: icon)
         iconView.contentMode = .scaleAspectFit
@@ -127,12 +330,12 @@ private final class PlusPerkRow: UIControl {
 
         let titleLabel = UILabel()
         titleLabel.text = title
-        titleLabel.font = Font.semibold(16.0)
+        titleLabel.font = Font.regular(17.0)
         titleLabel.textColor = theme.list.itemPrimaryTextColor
         titleLabel.numberOfLines = 0
         let textLabel = UILabel()
         textLabel.text = text
-        textLabel.font = Font.regular(14.0)
+        textLabel.font = Font.regular(15.0)
         textLabel.textColor = theme.list.itemSecondaryTextColor
         textLabel.numberOfLines = 0
         let labels = UIStackView(arrangedSubviews: [titleLabel, textLabel])
@@ -142,7 +345,7 @@ private final class PlusPerkRow: UIControl {
         let content = UIStackView(arrangedSubviews: [iconBackground, labels])
         content.axis = .horizontal
         content.alignment = .center
-        content.spacing = 14.0
+        content.spacing = 16.0
         content.isUserInteractionEnabled = false
         content.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(content)
@@ -154,10 +357,10 @@ private final class PlusPerkRow: UIControl {
             content.addArrangedSubview(arrow)
         }
         NSLayoutConstraint.activate([
-            iconBackground.widthAnchor.constraint(equalToConstant: 30.0),
-            iconBackground.heightAnchor.constraint(equalToConstant: 30.0),
-            iconView.widthAnchor.constraint(equalToConstant: 20.0),
-            iconView.heightAnchor.constraint(equalToConstant: 20.0),
+            iconBackground.widthAnchor.constraint(equalToConstant: 34.0),
+            iconBackground.heightAnchor.constraint(equalToConstant: 34.0),
+            iconView.widthAnchor.constraint(equalToConstant: 22.0),
+            iconView.heightAnchor.constraint(equalToConstant: 22.0),
             iconView.centerXAnchor.constraint(equalTo: iconBackground.centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: iconBackground.centerYAnchor),
             content.topAnchor.constraint(equalTo: self.topAnchor, constant: 11.0),
@@ -202,7 +405,7 @@ private final class PlusPerkRow: UIControl {
 }
 
 /// The subscription's menu, laid out as Telegram Premium's: what it gives, a line each, and the button under the list.
-public final class MechagramPlusScreen: UIViewController {
+public final class MechagramPlusScreen: UIViewController, UIScrollViewDelegate {
     private let context: AccountContext
     private let theme: PresentationTheme
     private let signInDisposable = MetaDisposable()
@@ -211,8 +414,12 @@ public final class MechagramPlusScreen: UIViewController {
 
     private let stack = UIStackView()
     private let statusLabel = UILabel()
-    private let buttonPanel = UIView()
-    private let buyButton = PlusGradientButton(type: .custom)
+    private let headerLabel = UILabel()
+    private let barLabel = UILabel()
+    private let planTextLabel = UILabel()
+    private let planPriceLabel = UILabel()
+    private let buttonPanel = PlusFadeView()
+    private let buyButton = PlusRunningButton(type: .custom)
 
     public static func present(context: AccountContext) {
         MechagramPlus.shared.refresh()
@@ -240,10 +447,18 @@ public final class MechagramPlusScreen: UIViewController {
         super.viewDidLoad()
         self.overrideUserInterfaceStyle = self.theme.overallDarkAppearance ? .dark : .light
         self.view.backgroundColor = self.theme.list.blocksBackgroundColor
-        self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Закрыть", style: .plain, target: self, action: #selector(self.closePressed))
+        self.navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(self.closePressed))
+        // Comes into the bar once the big title has scrolled away.
+        self.barLabel.text = "Mechagram Premium"
+        self.barLabel.font = Font.semibold(17.0)
+        self.barLabel.textColor = self.theme.list.itemPrimaryTextColor
+        self.barLabel.alpha = 0.0
+        self.navigationItem.titleView = self.barLabel
 
         let scrollView = UIScrollView()
         scrollView.alwaysBounceVertical = true
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.delegate = self
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         self.view.addSubview(scrollView)
         self.stack.axis = .vertical
@@ -251,14 +466,12 @@ public final class MechagramPlusScreen: UIViewController {
         self.stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(self.stack)
 
-        self.buttonPanel.backgroundColor = self.theme.list.blocksBackgroundColor
-        self.buttonPanel.isHidden = true
+        self.buttonPanel.setColor(self.theme.list.blocksBackgroundColor)
         self.buttonPanel.translatesAutoresizingMaskIntoConstraints = false
         self.view.addSubview(self.buttonPanel)
-        self.buyButton.setColors(UIColor(rgb: 0x7b2ff7), UIColor(rgb: 0xf107a3))
-        self.buyButton.layer.cornerRadius = 25.0
         self.buyButton.titleLabel?.font = Font.semibold(17.0)
         self.buyButton.setTitleColor(.white, for: .normal)
+        self.buyButton.setTitle("Примерить украшения", for: .normal)
         self.buyButton.addTarget(self, action: #selector(self.buyPressed), for: .touchUpInside)
         self.buyButton.translatesAutoresizingMaskIntoConstraints = false
         self.buttonPanel.addSubview(self.buyButton)
@@ -268,21 +481,22 @@ public final class MechagramPlusScreen: UIViewController {
             scrollView.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
-            self.stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 8.0),
-            self.stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -100.0),
+            self.stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: -16.0),
+            self.stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -110.0),
             self.stack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 16.0),
             self.stack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -16.0),
             self.stack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -32.0),
             self.buttonPanel.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
             self.buttonPanel.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
             self.buttonPanel.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
-            self.buyButton.topAnchor.constraint(equalTo: self.buttonPanel.topAnchor, constant: 12.0),
-            self.buyButton.leadingAnchor.constraint(equalTo: self.buttonPanel.leadingAnchor, constant: 16.0),
-            self.buyButton.trailingAnchor.constraint(equalTo: self.buttonPanel.trailingAnchor, constant: -16.0),
-            self.buyButton.heightAnchor.constraint(equalToConstant: 50.0),
+            self.buyButton.topAnchor.constraint(equalTo: self.buttonPanel.topAnchor, constant: 28.0),
+            self.buyButton.leadingAnchor.constraint(equalTo: self.buttonPanel.leadingAnchor, constant: 28.0),
+            self.buyButton.trailingAnchor.constraint(equalTo: self.buttonPanel.trailingAnchor, constant: -28.0),
+            self.buyButton.heightAnchor.constraint(equalToConstant: 52.0),
             self.buyButton.bottomAnchor.constraint(equalTo: self.buttonPanel.safeAreaLayoutGuide.bottomAnchor, constant: -12.0)
         ])
         self.buildHeader()
+        self.buildPlan()
         self.buildPerks()
 
         NotificationCenter.default.addObserver(self, selector: #selector(self.load), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -291,7 +505,7 @@ public final class MechagramPlusScreen: UIViewController {
                 return
             }
             guard let data else {
-                self.statusLabel.text = "Не удалось войти. Откройте экран ещё раз."
+                self.setStatus("Не удалось войти. Откройте экран ещё раз.")
                 return
             }
             self.signedData = data
@@ -299,30 +513,76 @@ public final class MechagramPlusScreen: UIViewController {
         }))
     }
 
+    public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        let hidden = self.headerLabel.convert(self.headerLabel.bounds, to: self.view).maxY - self.view.safeAreaInsets.top
+        self.barLabel.alpha = max(0.0, min(1.0, 1.0 - hidden / 24.0))
+    }
+
     private func buildHeader() {
-        let logoView = UIImageView(image: MechagramPlusBadge.large)
-        logoView.contentMode = .scaleAspectFit
-        NSLayoutConstraint.activate([
-            logoView.widthAnchor.constraint(equalToConstant: 72.0),
-            logoView.heightAnchor.constraint(equalToConstant: 72.0)
-        ])
-        let titleLabel = UILabel()
-        titleLabel.text = "Mechagram Premium"
-        titleLabel.font = Font.bold(28.0)
-        titleLabel.textColor = self.theme.list.itemPrimaryTextColor
-        titleLabel.textAlignment = .center
-        titleLabel.adjustsFontSizeToFitWidth = true
-        titleLabel.minimumScaleFactor = 0.7
-        self.statusLabel.text = "Загрузка…"
-        self.statusLabel.font = Font.regular(16.0)
+        let heroView = PlusHeroView()
+        heroView.heightAnchor.constraint(equalToConstant: 176.0).isActive = true
+        self.headerLabel.text = "Mechagram Premium"
+        self.headerLabel.font = Font.bold(28.0)
+        self.headerLabel.textColor = self.theme.list.itemPrimaryTextColor
+        self.headerLabel.textAlignment = .center
+        self.headerLabel.adjustsFontSizeToFitWidth = true
+        self.headerLabel.minimumScaleFactor = 0.7
         self.statusLabel.textColor = self.theme.list.itemPrimaryTextColor
         self.statusLabel.textAlignment = .center
         self.statusLabel.numberOfLines = 0
-        let header = UIStackView(arrangedSubviews: [logoView, titleLabel, self.statusLabel])
+        self.setStatus("**Выделите свой профиль** и получайте **звёзды каждый день** с подпиской **Mechagram Premium**.")
+        let header = UIStackView(arrangedSubviews: [heroView, self.headerLabel, self.statusLabel])
         header.axis = .vertical
-        header.alignment = .center
-        header.spacing = 8.0
+        header.spacing = 10.0
+        header.isLayoutMarginsRelativeArrangement = true
+        header.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0.0, leading: 12.0, bottom: 0.0, trailing: 12.0)
         self.stack.addArrangedSubview(header)
+    }
+
+    /// Parts between two pairs of asterisks are bold.
+    private func setStatus(_ text: String) {
+        let result = NSMutableAttributedString()
+        for (index, part) in text.components(separatedBy: "**").enumerated() {
+            result.append(NSAttributedString(string: part, attributes: [.font: index % 2 == 1 ? Font.semibold(17.0) : Font.regular(17.0)]))
+        }
+        self.statusLabel.attributedText = result
+    }
+
+    private func buildPlan() {
+        let checkView = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .regular)))
+        checkView.tintColor = UIColor(rgb: 0x3e8bff)
+        checkView.setContentHuggingPriority(.required, for: .horizontal)
+        checkView.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let titleLabel = UILabel()
+        titleLabel.text = "На месяц"
+        titleLabel.font = Font.regular(17.0)
+        titleLabel.textColor = self.theme.list.itemPrimaryTextColor
+        self.planTextLabel.font = Font.regular(14.0)
+        self.planTextLabel.textColor = self.theme.list.itemSecondaryTextColor
+        let labels = UIStackView(arrangedSubviews: [titleLabel, self.planTextLabel])
+        labels.axis = .vertical
+        labels.spacing = 1.0
+        self.planPriceLabel.font = Font.regular(17.0)
+        self.planPriceLabel.textColor = self.theme.list.itemSecondaryTextColor
+        self.planPriceLabel.setContentHuggingPriority(.required, for: .horizontal)
+        self.planPriceLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        self.updatePlan(price: 199)
+
+        let plan = UIStackView(arrangedSubviews: [checkView, labels, self.planPriceLabel])
+        plan.axis = .horizontal
+        plan.alignment = .center
+        plan.spacing = 18.0
+        plan.isLayoutMarginsRelativeArrangement = true
+        plan.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14.0, leading: 18.0, bottom: 14.0, trailing: 18.0)
+        plan.backgroundColor = self.theme.list.itemBlocksBackgroundColor
+        plan.layer.cornerRadius = 26.0
+        plan.layer.cornerCurve = .continuous
+        self.stack.addArrangedSubview(plan)
+    }
+
+    private func updatePlan(price: Int) {
+        self.planTextLabel.text = "30 дней • \(price) ₽"
+        self.planPriceLabel.text = "\(price) ₽/месяц"
     }
 
     private func buildPerks() {
@@ -330,30 +590,39 @@ public final class MechagramPlusScreen: UIViewController {
         func symbol(_ name: String) -> UIImage? {
             return UIImage(systemName: name, withConfiguration: symbols)
         }
+        let header = UILabel()
+        header.text = "ПРЕИМУЩЕСТВА ПОДПИСКИ"
+        header.font = Font.regular(13.0)
+        header.textColor = self.theme.list.freeTextColor
+        let headerBox = UIStackView(arrangedSubviews: [header])
+        headerBox.isLayoutMarginsRelativeArrangement = true
+        headerBox.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0.0, leading: 16.0, bottom: 0.0, trailing: 16.0)
+        self.stack.addArrangedSubview(headerBox)
+        self.stack.setCustomSpacing(8.0, after: headerBox)
         let rows = UIStackView()
         rows.axis = .vertical
         rows.backgroundColor = self.theme.list.itemBlocksBackgroundColor
-        rows.layer.cornerRadius = 22.0
+        rows.layer.cornerRadius = 26.0
         rows.layer.cornerCurve = .continuous
         rows.clipsToBounds = true
-        func add(_ icon: UIImage?, _ color: UInt32, _ title: String, _ text: String, isLast: Bool = false, action: (() -> Void)?) {
-            rows.addArrangedSubview(PlusPerkRow(theme: self.theme, icon: icon, color: UIColor(rgb: color), title: title, text: text, isLast: isLast, action: action))
+        func add(_ icon: UIImage?, _ colors: (UInt32, UInt32), _ title: String, _ text: String, isLast: Bool = false, action: (() -> Void)?) {
+            rows.addArrangedSubview(PlusPerkRow(theme: self.theme, icon: icon, colors: (UIColor(rgb: colors.0), UIColor(rgb: colors.1)), title: title, text: text, isLast: isLast, action: action))
         }
-        add(symbol("person.crop.circle"), 0xef6922, "Рамка аватарки", "Живые рамки вокруг фото: их видно в чатах и в профиле.", action: { [weak self] in
+        add(symbol("person.crop.circle"), (0xff9a3d, 0xef6922), "Рамка аватарки", "Живые рамки вокруг фото: их видно в чатах и в профиле.", action: { [weak self] in
             self?.openStyle(.frames)
         })
-        add(symbol("paintbrush.fill"), 0xe54937, "Цвет ника", "Переливающийся ник: готовые цвета или свои.", action: { [weak self] in
+        add(symbol("paintbrush.fill"), (0xff7a5c, 0xe54937), "Цвет ника", "Переливающийся ник: готовые цвета или свои.", action: { [weak self] in
             self?.openStyle(.colors)
         })
-        add(symbol("play.circle.fill"), 0xdb374b, "Анимированная аватарка", "Поставьте на аватарку GIF или видео.", action: { [weak self] in
+        add(symbol("play.circle.fill"), (0xf0628f, 0xdb374b), "Анимированная аватарка", "Поставьте на аватарку GIF или видео.", action: { [weak self] in
             self?.openStyle(.profile)
         })
-        add(symbol("photo.fill"), 0xbc4395, "Баннер профиля", "Своя картинка в шапке профиля.", action: { [weak self] in
+        add(symbol("photo.fill"), (0xe070c8, 0xbc4395), "Баннер профиля", "Своя картинка в шапке профиля.", action: { [weak self] in
             self?.openStyle(.profile)
         })
-        add(symbol("checkmark.seal.fill"), 0x9b4fed, "Значок у ника", "Логотип Mechagram рядом с именем.", action: nil)
-        add(symbol("gift.fill"), 0x676bff, "50 звёзд каждый день", "Приходят на баланс сами, пока действует подписка.", action: nil)
-        add(UIImage(bundleImageName: "Premium/PremiumStar")?.withRenderingMode(.alwaysTemplate), 0x0088ff, "Обычный Premium", "Все возможности Premium уже входят в подписку.", isLast: true, action: { [weak self] in
+        add(symbol("checkmark.seal.fill"), (0xbb7bff, 0x9b4fed), "Значок у ника", "Логотип Mechagram рядом с именем.", action: nil)
+        add(symbol("gift.fill"), (0x8f93ff, 0x676bff), "50 звёзд каждый день", "Приходят на баланс сами, пока действует подписка.", action: nil)
+        add(UIImage(bundleImageName: "Premium/PremiumStar")?.withRenderingMode(.alwaysTemplate), (0x4fb4ff, 0x0088ff), "Обычный Premium", "Все возможности Premium уже входят в подписку.", isLast: true, action: { [weak self] in
             self?.openPremium()
         })
         self.stack.addArrangedSubview(rows)
@@ -397,24 +666,32 @@ public final class MechagramPlusScreen: UIViewController {
                 self.state = state
                 self.updateState(state)
             } else if self.state == nil {
-                self.statusLabel.text = "Нет связи. Откройте экран ещё раз."
+                self.setStatus("Нет связи. Откройте экран ещё раз.")
             }
         })
     }
 
     private func updateState(_ state: PlusState) {
+        self.updatePlan(price: state.price)
         if state.active {
-            self.statusLabel.text = "Подписка действует до \(plusExpiration(state))"
-            self.buyButton.setTitle("Продлить на 30 дней за \(state.price) ₽", for: .normal)
+            self.setStatus("Подписка действует до **\(plusExpiration(state))**.")
+        } else if !state.on_sale {
+            self.setStatus("**Подписка скоро появится в продаже.** Украшения уже можно примерить.")
         } else {
-            self.statusLabel.text = state.on_sale ? "Выделите свой профиль и получайте звёзды каждый день." : "Украшения уже можно примерить. Подписка скоро появится в продаже."
-            self.buyButton.setTitle("Подключить за \(state.price) ₽ в месяц", for: .normal)
+            self.setStatus("**Выделите свой профиль** и получайте **звёзды каждый день** с подпиской **Mechagram Premium**.")
         }
-        self.buttonPanel.isHidden = !state.on_sale
+        let title: String
+        if !state.on_sale {
+            title = state.active ? "Настроить оформление" : "Примерить украшения"
+        } else {
+            title = state.active ? "Продлить за \(state.price) ₽" : "Подключить за \(state.price) ₽ в месяц"
+        }
+        self.buyButton.setTitle(title, for: .normal)
     }
 
     @objc private func buyPressed() {
-        guard let state = self.state else {
+        guard let state = self.state, state.on_sale else {
+            self.openStyle(.frames)
             return
         }
         let context = self.context
